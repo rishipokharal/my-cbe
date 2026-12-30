@@ -21,11 +21,14 @@ import {
   parseImportFile,
 } from '../src/lib/exportImport.ts';
 import {
+  CATEGORY_LABELS,
   DEFAULT_EPOCH_ISO,
   createDefaultActivities,
+  createDefaultRingConfig,
   createDefaultSettings,
   formatBrandName,
   formatBrandSlug,
+  normalizeRingConfig,
 } from '../src/lib/defaults.ts';
 import {
   INTEREST_PRESETS,
@@ -602,5 +605,24 @@ assert.ok(combinedPreset.every((a) => (a.type === 'positive' ? a.points > 0 : a.
 assert.equal(buildActivitiesFromPresets(['blank']).length, 0);
 assert.equal(getRecommendedDailyTarget(['fitness']), 8);
 assert.equal(getRecommendedDailyTarget(['student', 'creator']), 12);
+
+// 19. Phase 2 customizable rings & universal category labels
+const defaultRings = createDefaultRingConfig();
+assert.equal(defaultRings.length, 2);
+assert.deepEqual(defaultRings[0].categories, ['study']);
+assert.deepEqual(defaultRings[1].categories, ['content', 'chess']);
+const customRings = normalizeRingConfig([
+  { label: '  Gym & Cardio  ', categories: ['discipline', 'invalid' as never], color: 'orange', dailyTarget: 3.4 },
+  { label: '', categories: [], color: 'bogus' as never, dailyTarget: -5 },
+]);
+assert.equal(customRings[0].label, 'Gym & Cardio');
+assert.deepEqual(customRings[0].categories, ['discipline']);
+assert.equal(customRings[0].color, 'orange');
+assert.equal(customRings[0].dailyTarget, 3);
+assert.equal(customRings[1].label, defaultRings[1].label);
+assert.equal(customRings[1].dailyTarget, undefined);
+assert.equal(CATEGORY_LABELS.study, 'Learning & Work');
+assert.equal(CATEGORY_LABELS.content, 'Creation & Projects');
+assert.equal(CATEGORY_LABELS.chess, 'Hobbies & Health');
 
 console.log('ALL CBE CALCULATION & PERSISTENCE TESTS PASSED!');

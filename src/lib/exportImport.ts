@@ -18,6 +18,7 @@ import {
   createDefaultActivities,
   createDefaultSettings,
   formatBrandSlug,
+  normalizeRingConfig,
 } from './defaults.ts';
 import { buildBackupPayload, SCHEMA_VERSION } from './db.ts';
 
@@ -551,6 +552,14 @@ function parseJSONImport(raw: string): ParsedImportResult {
         typeof rawSettings.lichessUsername === 'string'
           ? rawSettings.lichessUsername.trim()
           : def.lichessUsername,
+      ringConfig: normalizeRingConfig(rawSettings.ringConfig),
+      interestPresets: Array.isArray(rawSettings.interestPresets)
+        ? (rawSettings.interestPresets.filter((p) => typeof p === 'string') as AppSettings['interestPresets'])
+        : def.interestPresets,
+      onboardingDone:
+        typeof rawSettings.onboardingDone === 'boolean'
+          ? rawSettings.onboardingDone
+          : def.onboardingDone,
       id: 'app_settings',
       updatedAt:
         typeof rawSettings.updatedAt === 'string' ? rawSettings.updatedAt : now,

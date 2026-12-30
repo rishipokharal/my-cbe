@@ -1,4 +1,11 @@
-import type { Activity, AppSettings, DayTag } from '../types/cbe';
+import type {
+  Activity,
+  ActivityCategory,
+  AppSettings,
+  DayTag,
+  RingColorKey,
+  RingConfig,
+} from '../types/cbe';
 
 export function nowIso(): string {
   return new Date().toISOString();
@@ -223,6 +230,120 @@ export function createDefaultActivities(): Activity[] {
   ];
 }
 
+export const RING_COLOR_PRESETS: Record<
+  RingColorKey,
+  { label: string; from: string; to: string; track: string }
+> = {
+  blue: {
+    label: 'Blue',
+    from: '#0a84ff',
+    to: '#5ac8fa',
+    track: 'rgba(50, 173, 230, 0.2)',
+  },
+  purple: {
+    label: 'Purple',
+    from: '#bf5af2',
+    to: '#ff6482',
+    track: 'rgba(191, 90, 242, 0.2)',
+  },
+  orange: {
+    label: 'Orange',
+    from: '#ff9f0a',
+    to: '#ffd60a',
+    track: 'rgba(255, 159, 10, 0.2)',
+  },
+  teal: {
+    label: 'Teal',
+    from: '#30b0c7',
+    to: '#64d2ff',
+    track: 'rgba(48, 176, 199, 0.2)',
+  },
+  pink: {
+    label: 'Pink',
+    from: '#ff375f',
+    to: '#ff8a9b',
+    track: 'rgba(255, 55, 95, 0.2)',
+  },
+  green: {
+    label: 'Green',
+    from: '#30d158',
+    to: '#92e82a',
+    track: 'rgba(48, 209, 88, 0.2)',
+  },
+};
+
+const VALID_RING_COLORS = new Set<RingColorKey>([
+  'green',
+  'blue',
+  'purple',
+  'orange',
+  'teal',
+  'pink',
+]);
+
+const VALID_RING_CATEGORIES = new Set<ActivityCategory>([
+  'study',
+  'content',
+  'chess',
+  'discipline',
+  'custom',
+]);
+
+export function createDefaultRingConfig(): [RingConfig, RingConfig] {
+  return [
+    {
+      label: 'Learning & Work',
+      categories: ['study'],
+      color: 'blue',
+    },
+    {
+      label: 'Creation & Hobbies',
+      categories: ['content', 'chess'],
+      color: 'purple',
+    },
+  ];
+}
+
+export function normalizeRingConfig(raw: unknown): [RingConfig, RingConfig] {
+  const fallback = createDefaultRingConfig();
+  if (!Array.isArray(raw) || raw.length < 2) return fallback;
+
+  const normalizeOne = (item: unknown, idx: 0 | 1): RingConfig => {
+    const def = fallback[idx];
+    if (!item || typeof item !== 'object') return def;
+    const obj = item as Partial<RingConfig>;
+    const label =
+      typeof obj.label === 'string' && obj.label.trim()
+        ? obj.label.trim().slice(0, 28)
+        : def.label;
+    const categories = Array.isArray(obj.categories)
+      ? Array.from(
+          new Set(
+            obj.categories.filter((c): c is ActivityCategory =>
+              VALID_RING_CATEGORIES.has(c as ActivityCategory)
+            )
+          )
+        )
+      : def.categories;
+    const color: RingColorKey =
+      obj.color && VALID_RING_COLORS.has(obj.color) ? obj.color : def.color;
+    const dailyTarget =
+      typeof obj.dailyTarget === 'number' &&
+      Number.isFinite(obj.dailyTarget) &&
+      obj.dailyTarget >= 1
+        ? Math.min(999, Math.round(obj.dailyTarget))
+        : undefined;
+    return {
+      label,
+      categories: categories.length > 0 ? categories : def.categories,
+      color,
+      ...(dailyTarget !== undefined ? { dailyTarget } : {}),
+    };
+  };
+
+  return [normalizeOne(raw[0], 0), normalizeOne(raw[1], 1)];
+}
+
 export function createDefaultSettings(): AppSettings {
   return {
     id: 'app_settings',
@@ -233,6 +354,7 @@ export function createDefaultSettings(): AppSettings {
     nextWeekGrowthPercent: 1,
     streakRule: 'meets_min',
     lichessUsername: '',
+    ringConfig: createDefaultRingConfig(),
     updatedAt: DEFAULT_EPOCH_ISO,
   };
 }
@@ -254,9 +376,9 @@ export function formatBrandSlug(userName?: string | null): string {
 }
 
 export const CATEGORY_LABELS: Record<string, string> = {
-  study: 'Study & Coding',
-  content: 'YouTube Shorts',
-  chess: 'Chess',
+  study: 'Learning & Work',
+  content: 'Creation & Projects',
+  chess: 'Hobbies & Health',
   discipline: 'Discipline',
   distraction: 'Distractions',
   custom: 'Custom',

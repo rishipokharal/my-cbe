@@ -6,11 +6,12 @@ import type {
   EntryItem,
   InterestPresetId,
   MetricTag,
+  RingConfig,
   StreakRule,
   ThemeMode,
 } from '../types/cbe';
 import { calculateEntryTotals } from './calculations';
-import { createDefaultSettings, nowIso } from './defaults';
+import { createDefaultSettings, normalizeRingConfig, nowIso } from './defaults';
 import { supabase } from './supabase';
 
 // ---------- Row Shapes matching public.cbe_* tables ----------
@@ -61,6 +62,7 @@ interface SettingsRow {
   lichess_username: string;
   interest_presets?: InterestPresetId[] | null;
   onboarding_done?: boolean | null;
+  ring_config?: [RingConfig, RingConfig] | null;
   updated_at: string;
 }
 
@@ -159,6 +161,7 @@ function rowToSettings(row: SettingsRow): AppSettings {
       ? row.interest_presets
       : [],
     onboardingDone: Boolean(row.onboarding_done),
+    ringConfig: normalizeRingConfig(row.ring_config),
     updatedAt: row.updated_at,
   };
 }
@@ -175,6 +178,7 @@ function settingsToRow(userId: string, s: AppSettings): SettingsRow {
     lichess_username: s.lichessUsername ?? '',
     interest_presets: s.interestPresets ?? [],
     onboarding_done: Boolean(s.onboardingDone),
+    ring_config: normalizeRingConfig(s.ringConfig),
     updated_at: s.updatedAt || nowIso(),
   };
 }

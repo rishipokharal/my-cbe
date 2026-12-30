@@ -115,6 +115,21 @@ export type InterestPresetId =
   | 'balanced'
   | 'blank';
 
+export type RingColorKey =
+  | 'green'
+  | 'blue'
+  | 'purple'
+  | 'orange'
+  | 'teal'
+  | 'pink';
+
+export interface RingConfig {
+  label: string;
+  categories: ActivityCategory[];
+  dailyTarget?: number; // Optional override; defaults to sum of dailyGoals in selected categories
+  color: RingColorKey;
+}
+
 export interface AppSettings {
   id: 'app_settings';
   userName: string;
@@ -128,6 +143,7 @@ export interface AppSettings {
   reminderTime?: string; // Local HH:mm e.g. "22:00"
   interestPresets?: InterestPresetId[];
   onboardingDone?: boolean;
+  ringConfig?: [RingConfig, RingConfig];
   updatedAt: string;
 }
 

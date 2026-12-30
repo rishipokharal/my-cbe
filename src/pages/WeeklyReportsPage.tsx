@@ -136,7 +136,29 @@ export function WeeklyReportsPage() {
     report.negativeTotal
   );
 
+  // Dynamic top positive activities & top penalty so Weekly Reports fit ANY interest preset
+  const topPositiveHighlights = useMemo(
+    () =>
+      report.activityBreakdown
+        .filter((a) => a.type === 'positive' && a.totalPoints > 0)
+        .slice(0, 4),
+    [report.activityBreakdown]
+  );
+
+  const topPenaltyHighlight = useMemo(() => {
+    const negatives = report.activityBreakdown
+      .filter((a) => a.type === 'negative' && a.totalPoints < 0)
+      .sort((a, b) => a.totalPoints - b.totalPoints);
+    return negatives[0] ?? null;
+  }, [report.activityBreakdown]);
+
   const shareText = useMemo(() => {
+    const highlightSummary =
+      topPositiveHighlights.length > 0
+        ? topPositiveHighlights
+            .map((h) => `${h.activityName}: ${h.totalCount} (+${h.totalPoints})`)
+            .join(' • ')
+        : 'No positive activities logged yet';
     const lines = [
       `${brandName} — Weekly Scorecard`,
       `Week: ${report.label}`,
@@ -149,7 +171,7 @@ export function WeeklyReportsPage() {
       ...(weeklyCbePerHour
         ? [`CBE Rate: ${weeklyCbePerHour} pts/hr (${totalPlannedHours}h active)`]
         : []),
-      `Highlights: ${report.studyBlocks} study blocks • ${report.problemsSolved} problems • ${report.shortsUploaded} Shorts • ${report.chessPuzzlesTotal} chess puzzles`,
+      `Top Highlights: ${highlightSummary}`,
       ...(report.bestDay
         ? [`Best Day: ${formatSigned(report.bestDay.score)} (${formatShortDate(report.bestDay.date)})`]
         : []),
@@ -159,6 +181,7 @@ export function WeeklyReportsPage() {
   }, [
     brandName,
     report,
+    topPositiveHighlights,
     settings.weeklyTarget,
     settings.nextWeekGrowthPercent,
     pace.buffer,
@@ -279,20 +302,39 @@ export function WeeklyReportsPage() {
     });
     ctx.textAlign = 'left';
 
-    // Stat tiles row
+    // Dynamic top-activity stat tiles row
+    const truncateLabel = (s: string) => {
+      const upper = s.toUpperCase();
+      return upper.length > 15 ? `${upper.slice(0, 14)}…` : upper;
+    };
+    const dynamicStats = topPositiveHighlights.map((h) => ({
+      label: truncateLabel(h.activityName),
+      val: String(h.totalCount),
+    }));
+    while (dynamicStats.length < 4) {
+      dynamicStats.push(
+        dynamicStats.length === 0
+          ? { label: 'POSITIVE PTS', val: `+${report.positiveTotal}` }
+          : { label: 'DAYS LOGGED', val: `${report.daysLogged}/7` }
+      );
+      if (dynamicStats.length >= 2 && dynamicStats[dynamicStats.length - 1].label === 'DAYS LOGGED') {
+        break;
+      }
+    }
     const stats = [
-      { label: 'STUDY BLOCKS', val: String(report.studyBlocks) },
-      { label: 'PROBLEMS', val: String(report.problemsSolved) },
-      { label: 'SHORTS', val: String(report.shortsUploaded) },
-      { label: 'CHESS PUZZLES', val: String(report.chessPuzzlesTotal) },
+      ...dynamicStats.slice(0, 4),
       {
         label: weeklyCbePerHour ? 'CBE / HOUR' : 'NEXT TARGET',
         val: weeklyCbePerHour ?? `${nextTargetCalc.target}`,
       },
     ];
     const tileY = 320;
-    const tileW = 152;
     const tileGap = 16;
+    const totalInnerW = width - 136;
+    const tileW = Math.floor(
+      (totalInnerW - tileGap * Math.max(0, stats.length - 1)) /
+        Math.max(1, stats.length)
+    );
     stats.forEach((st, i) => {
       const tx = 68 + i * (tileW + tileGap);
       drawRoundedRect(ctx, tx, tileY, tileW, 108, 14);
@@ -623,37 +665,50 @@ export function WeeklyReportsPage() {
         </div>
       </div>
 
-      {/* Required Weekly Activity Totals */}
+      {/* Dynamic Weekly Activity Highlights */}
       <section className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3 sm:gap-3.5">
-        <HighlightStat
-          icon={<BookOpen className="w-4 h-4" />}
-          label="Focused Study Blocks"
-          value={String(report.studyBlocks)}
-          sub={`${report.studyBlocks * 30} mins focused`}
-        />
-        <HighlightStat
-          icon={<Code2 className="w-4 h-4" />}
-          label="Problems Solved"
-          value={String(report.problemsSolved)}
-          sub="Practice problems"
-        />
-        <HighlightStat
-          icon={<Video className="w-4 h-4" />}
-          label="Shorts Uploaded"
-          value={String(report.shortsUploaded)}
-          sub={`${report.shortsWorkSessions} work sessions`}
-        />
-        <HighlightStat
-          icon={<Puzzle className="w-4 h-4" />}
-          label="Chess Puzzles"
-          value={String(report.chessPuzzlesTotal)}
-          sub={`${report.chessPuzzleSessions} sets (×5) • ${report.chessReviews} reviews`}
-        />
+        {topPositiveHighlights.map((item, idx) => {
+          const IconComp =
+            idx === 0
+              ? Trophy
+              : idx === 1
+                ? BookOpen
+                : idx === 2
+                  ? Code2
+                  : idx === 3
+                    ? Video
+                    : Puzzle;
+          return (
+            <HighlightStat
+              key={item.activityId}
+              icon={<IconComp className="w-4 h-4" />}
+              label={item.activityName}
+              value={String(item.totalCount)}
+              sub={`+${item.totalPoints} pts • ${item.daysPresent}d logged`}
+            />
+          );
+        })}
+        {topPositiveHighlights.length === 0 && (
+          <HighlightStat
+            icon={<TrendingUp className="w-4 h-4" />}
+            label="Positive Points"
+            value={`+${report.positiveTotal}`}
+            sub={
+              report.daysLogged > 0
+                ? 'Log positive activities to see top highlights'
+                : 'No entries logged this week'
+            }
+          />
+        )}
         <HighlightStat
           icon={<TrendingDown className="w-4 h-4" />}
           label="Negative Points"
           value={String(report.negativeTotal)}
-          sub={`${report.chessBlunders} chess blunders`}
+          sub={
+            topPenaltyHighlight
+              ? `Top drag: ${topPenaltyHighlight.activityName} (${topPenaltyHighlight.totalPoints})`
+              : 'Zero penalties this week'
+          }
           accent="negative"
         />
       </section>

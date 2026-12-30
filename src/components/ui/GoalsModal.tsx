@@ -1,8 +1,37 @@
 import { useEffect, useId, useState } from 'react';
 import { useCBE } from '../../context/CBEContext';
-import type { StreakRule } from '../../types/cbe';
+import type {
+  ActivityCategory,
+  RingColorKey,
+  RingConfig,
+  StreakRule,
+} from '../../types/cbe';
+import {
+  CATEGORY_LABELS,
+  RING_COLOR_PRESETS,
+  createDefaultRingConfig,
+  normalizeRingConfig,
+} from '../../lib/defaults';
+import { cn } from '../../lib/cn';
 import { Button } from './Button';
 import { Modal } from './Modal';
+
+const RING_CATEGORIES: ActivityCategory[] = [
+  'study',
+  'content',
+  'chess',
+  'discipline',
+  'custom',
+];
+
+const RING_COLORS: RingColorKey[] = [
+  'blue',
+  'purple',
+  'orange',
+  'teal',
+  'pink',
+  'green',
+];
 
 export function GoalsModal({
   open,
@@ -28,6 +57,9 @@ export function GoalsModal({
     settings.nextWeekGrowthPercent
   );
   const [streakRule, setStreakRule] = useState<StreakRule>(settings.streakRule);
+  const [ringConfig, setRingConfig] = useState<[RingConfig, RingConfig]>(() =>
+    normalizeRingConfig(settings.ringConfig)
+  );
   const [error, setError] = useState('');
 
   useEffect(() => {
@@ -36,9 +68,32 @@ export function GoalsModal({
       setWeeklyTarget(String(settings.weeklyTarget));
       setGrowthPercent(settings.nextWeekGrowthPercent);
       setStreakRule(settings.streakRule);
+      setRingConfig(normalizeRingConfig(settings.ringConfig));
       setError('');
     }
   }, [open, settings]);
+
+  const updateRing = (idx: 0 | 1, patch: Partial<RingConfig>) => {
+    setRingConfig((prev) => {
+      const next: [RingConfig, RingConfig] = [{ ...prev[0] }, { ...prev[1] }];
+      next[idx] = { ...next[idx], ...patch };
+      return next;
+    });
+  };
+
+  const toggleRingCategory = (idx: 0 | 1, cat: ActivityCategory) => {
+    setRingConfig((prev) => {
+      const current = prev[idx].categories;
+      const exists = current.includes(cat);
+      const updated = exists
+        ? current.filter((c) => c !== cat)
+        : [...current, cat];
+      if (updated.length === 0) return prev;
+      const next: [RingConfig, RingConfig] = [{ ...prev[0] }, { ...prev[1] }];
+      next[idx] = { ...next[idx], categories: updated };
+      return next;
+    });
+  };
 
   const handleSave = async () => {
     const dm = Number(dailyMinTarget);
@@ -56,6 +111,7 @@ export function GoalsModal({
       weeklyTarget: Math.round(wt),
       nextWeekGrowthPercent: growthPercent,
       streakRule,
+      ringConfig: normalizeRingConfig(ringConfig),
     });
     onClose();
   };
@@ -64,9 +120,9 @@ export function GoalsModal({
     <Modal
       open={open}
       onClose={onClose}
-      title="Goals & Streak Rules"
-      subtitle="Define what counts as a completed day and set weekly targets."
-      maxWidth="max-w-md"
+      title="Goals, Rings & Streaks"
+      subtitle="Set daily/weekly targets and personalize Activity Rings 2 & 3."
+      maxWidth="max-w-lg"
     >
       <div className="space-y-4">
         <div>
@@ -190,6 +246,154 @@ export function GoalsModal({
             </label>
           </div>
         </fieldset>
+
+        {/* Customizable Activity Rings 2 & 3 */}
+        <div className="space-y-3 pt-2 border-t border-[var(--border-subtle)]">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <div className="text-xs font-semibold text-[var(--text-primary)]">
+                Activity Rings (Rings 2 &amp; 3)
+              </div>
+              <p className="text-[11px] text-[var(--text-muted)]">
+                Outer ring stays CBE Average. Customize your two focus rings below.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setRingConfig(createDefaultRingConfig())}
+              className="text-[11px] font-medium text-[var(--cat-study)] hover:underline cursor-pointer shrink-0"
+            >
+              Reset Rings
+            </button>
+          </div>
+
+          {([0, 1] as const).map((idx) => {
+            const ring = ringConfig[idx];
+            const palette = RING_COLOR_PRESETS[ring.color];
+            const labelId = `${baseId}-ring-${idx}-label`;
+            const targetId = `${baseId}-ring-${idx}-target`;
+            return (
+              <div
+                key={idx}
+                className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-input)] p-3.5 space-y-3"
+              >
+                <div className="flex items-center gap-2">
+                  <span
+                    className="w-3 h-3 rounded-full shrink-0"
+                    style={{
+                      background: `linear-gradient(135deg, ${palette.from}, ${palette.to})`,
+                    }}
+                  />
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
+                    Ring {idx + 2}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                  <div className="sm:col-span-2">
+                    <label
+                      htmlFor={labelId}
+                      className="block text-[11px] text-[var(--text-secondary)] mb-1"
+                    >
+                      Ring Name
+                    </label>
+                    <input
+                      id={labelId}
+                      type="text"
+                      maxLength={28}
+                      value={ring.label}
+                      onChange={(e) => updateRing(idx, { label: e.target.value })}
+                      className="w-full h-9 px-2.5 rounded-lg bg-[var(--bg-card)] border border-[var(--border-subtle)] text-xs text-[var(--text-primary)]"
+                    />
+                  </div>
+                  <div>
+                    <label
+                      htmlFor={targetId}
+                      className="block text-[11px] text-[var(--text-secondary)] mb-1"
+                    >
+                      Daily Target (opt.)
+                    </label>
+                    <input
+                      id={targetId}
+                      type="number"
+                      min={1}
+                      max={999}
+                      placeholder="Auto"
+                      value={ring.dailyTarget ?? ''}
+                      onChange={(e) => {
+                        const raw = e.target.value.trim();
+                        if (!raw) {
+                          updateRing(idx, { dailyTarget: undefined });
+                          return;
+                        }
+                        const num = Number(raw);
+                        if (Number.isFinite(num) && num >= 1) {
+                          updateRing(idx, { dailyTarget: Math.round(num) });
+                        }
+                      }}
+                      className="w-full h-9 px-2.5 rounded-lg bg-[var(--bg-card)] border border-[var(--border-subtle)] text-xs text-[var(--text-primary)] tabular-nums"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <div className="text-[11px] text-[var(--text-secondary)] mb-1.5">
+                    Included Categories
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {RING_CATEGORIES.map((cat) => {
+                      const active = ring.categories.includes(cat);
+                      return (
+                        <button
+                          key={cat}
+                          type="button"
+                          onClick={() => toggleRingCategory(idx, cat)}
+                          aria-pressed={active}
+                          className={cn(
+                            'px-2.5 py-1 rounded-full text-[11px] font-medium border transition-colors cursor-pointer',
+                            active
+                              ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)] border-[var(--border-strong)]'
+                              : 'bg-transparent text-[var(--text-muted)] border-[var(--border-subtle)] hover:text-[var(--text-primary)]'
+                          )}
+                        >
+                          {CATEGORY_LABELS[cat]}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <span className="text-[11px] text-[var(--text-secondary)] mr-1">
+                    Color
+                  </span>
+                  {RING_COLORS.map((colorKey) => {
+                    const p = RING_COLOR_PRESETS[colorKey];
+                    const selected = ring.color === colorKey;
+                    return (
+                      <button
+                        key={colorKey}
+                        type="button"
+                        onClick={() => updateRing(idx, { color: colorKey })}
+                        aria-label={`${p.label} ring color`}
+                        aria-pressed={selected}
+                        className={cn(
+                          'w-6 h-6 rounded-full cursor-pointer transition-transform',
+                          selected
+                            ? 'ring-2 ring-white ring-offset-2 ring-offset-[var(--bg-input)] scale-110'
+                            : 'opacity-75 hover:opacity-100'
+                        )}
+                        style={{
+                          background: `linear-gradient(135deg, ${p.from}, ${p.to})`,
+                        }}
+                      />
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })}
+        </div>
 
         {error && (
           <p

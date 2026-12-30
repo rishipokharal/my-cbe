@@ -29,9 +29,9 @@ import {
 } from './dates.ts';
 
 const CATEGORY_LABEL_MAP: Record<ActivityCategory, string> = {
-  study: 'Study & Coding',
-  content: 'YouTube Shorts',
-  chess: 'Chess',
+  study: 'Learning & Work',
+  content: 'Creation & Projects',
+  chess: 'Hobbies & Health',
   discipline: 'Discipline',
   distraction: 'Distractions',
   custom: 'Custom',

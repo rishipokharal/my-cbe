@@ -15,6 +15,7 @@ import {
   Plus,
   Puzzle,
   ShieldCheck,
+  SlidersHorizontal,
   Sparkles,
   Target,
   Timer,
@@ -42,7 +43,11 @@ import {
   getWeekBounds,
   shiftDateKey,
 } from '../lib/dates';
-import { DAY_TAG_LABELS } from '../lib/defaults';
+import {
+  DAY_TAG_LABELS,
+  RING_COLOR_PRESETS,
+  normalizeRingConfig,
+} from '../lib/defaults';
 import { playRingsClosedFeedback, playTapFeedback } from '../lib/feedback';
 import { cn } from '../lib/cn';
 import { ActivityRings, type RingMetric } from '../components/ui/ActivityRings';
@@ -260,39 +265,46 @@ export function DashboardPage({
       });
   }, [activeActivities, todayEntry]);
 
-  // Apple Fitness 3-Ring Telemetry mapped to real RISHI CBE pillars
+  // Apple Fitness 3-Ring Telemetry: Ring 1 is universal CBE Average; Rings 2 & 3 are user-customizable
   const activityRingsData = useMemo<[RingMetric, RingMetric, RingMetric]>(() => {
-    const countByCat = { study: 0, create: 0 };
-    if (todayEntry) {
-      for (const item of todayEntry.items) {
-        if (item.type !== 'positive') continue;
-        if (item.category === 'study') countByCat.study += item.count;
-        if (item.category === 'content' || item.category === 'chess') {
-          countByCat.create += item.count;
+    const [ring2Cfg, ring3Cfg] = normalizeRingConfig(settings.ringConfig);
+
+    const buildCustomRing = (
+      id: string,
+      cfg: typeof ring2Cfg
+    ): RingMetric => {
+      const catSet = new Set(cfg.categories);
+      let count = 0;
+      if (todayEntry) {
+        for (const item of todayEntry.items) {
+          if (item.type === 'positive' && catSet.has(item.category)) {
+            count += item.count;
+          }
         }
       }
-    }
-
-    const studyGoal = Math.max(
-      1,
-      activeActivities
-        .filter((a) => a.type === 'positive' && a.category === 'study' && a.dailyGoal)
-        .reduce((s, a) => s + (a.dailyGoal ?? 0), 0) || 6
-    );
-    const createGoal = Math.max(
-      1,
-      activeActivities
+      const computedGoal = activeActivities
         .filter(
           (a) =>
             a.type === 'positive' &&
-            (a.category === 'content' || a.category === 'chess') &&
-            a.dailyGoal
+            catSet.has(a.category) &&
+            a.dailyGoal &&
+            a.dailyGoal > 0
         )
-        .reduce((s, a) => s + (a.dailyGoal ?? 0), 0) || 4
-    );
-
-    const score = todayEntry?.score ?? 0;
-    void score;
+        .reduce((sum, a) => sum + (a.dailyGoal ?? 0), 0);
+      const target = Math.max(1, cfg.dailyTarget ?? (computedGoal || 4));
+      const palette = RING_COLOR_PRESETS[cfg.color] ?? RING_COLOR_PRESETS.blue;
+      return {
+        id,
+        label: cfg.label,
+        value: count,
+        target,
+        displayValue: String(count),
+        unit: 'units',
+        colorFrom: palette.from,
+        colorTo: palette.to,
+        trackColor: palette.track,
+      };
+    };
 
     return [
       {
@@ -313,30 +325,17 @@ export function DashboardPage({
             : 'rgba(48, 209, 88, 0.2)',
         isNegative: weekReport.dailyAveragePace < 0,
       },
-      {
-        id: 'study',
-        label: 'Study & Code',
-        value: countByCat.study,
-        target: studyGoal,
-        displayValue: String(countByCat.study),
-        unit: 'units',
-        colorFrom: '#0a84ff',
-        colorTo: '#5ac8fa',
-        trackColor: 'rgba(50, 173, 230, 0.2)',
-      },
-      {
-        id: 'create',
-        label: 'Shorts & Chess',
-        value: countByCat.create,
-        target: createGoal,
-        displayValue: String(countByCat.create),
-        unit: 'units',
-        colorFrom: '#bf5af2',
-        colorTo: '#ff6482',
-        trackColor: 'rgba(191, 90, 242, 0.2)',
-      },
+      buildCustomRing('pillar-1', ring2Cfg),
+      buildCustomRing('pillar-2', ring3Cfg),
     ];
-  }, [activeActivities, settings.dailyMinTarget, todayEntry, weekReport.dailyAveragePace, weekReport.daysLogged]);
+  }, [
+    activeActivities,
+    settings.dailyMinTarget,
+    settings.ringConfig,
+    todayEntry,
+    weekReport.dailyAveragePace,
+    weekReport.daysLogged,
+  ]);
 
   const chartData = useMemo<WeeklyChartDatum[]>(
     () =>
@@ -648,12 +647,24 @@ export function DashboardPage({
                   : 'Close your three daily rings tonight'}
               </p>
             </div>
-            {todayEntry?.dayTag && todayEntry.dayTag !== 'normal' && (
-              <Badge variant="neutral">
-                <ShieldCheck className="w-3 h-3 text-[var(--cat-study)]" />
-                {DAY_TAG_LABELS[todayEntry.dayTag]}
-              </Badge>
-            )}
+            <div className="flex items-center gap-2 shrink-0">
+              {todayEntry?.dayTag && todayEntry.dayTag !== 'normal' && (
+                <Badge variant="neutral">
+                  <ShieldCheck className="w-3 h-3 text-[var(--cat-study)]" />
+                  {DAY_TAG_LABELS[todayEntry.dayTag]}
+                </Badge>
+              )}
+              <button
+                type="button"
+                onClick={() => setGoalsOpen(true)}
+                aria-label="Customize activity rings and goals"
+                title="Customize rings & goals"
+                className="inline-flex items-center gap-1 h-8 px-2.5 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] hover:border-[var(--border-strong)] text-[11px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
+              >
+                <SlidersHorizontal className="w-3 h-3" />
+                <span className="hidden sm:inline">Customize</span>
+              </button>
+            </div>
           </div>
 
           <div className="relative flex flex-col sm:flex-row items-center gap-6 sm:gap-8">
