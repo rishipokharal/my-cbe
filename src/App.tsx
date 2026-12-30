@@ -6,7 +6,7 @@ import { AppShell } from './components/layout/AppShell';
 import { AuthModal } from './components/ui/AuthModal';
 import { ToastViewport } from './components/ui/Toast';
 import { DashboardPage } from './pages/DashboardPage';
-import { formatBrandName } from './lib/defaults';
+import { formatBrandName, normalizeEnabledModules } from './lib/defaults';
 import type { NavRoute } from './types/cbe';
 
 // Keep Dashboard eager for instant first paint; code-split all secondary pages & overlays
@@ -81,6 +81,10 @@ function PageLoadingFallback() {
 
 function AppRouter() {
   const { ready, route, setRoute, settings, entriesMap, todayKey } = useCBE();
+  const modules = normalizeEnabledModules(
+    settings.enabledModules,
+    settings.lichessUsername
+  );
   const [commandOpen, setCommandOpen] = useState(false);
   const [timerOpen, setTimerOpen] = useState(false);
   const [shutdownOpen, setShutdownOpen] = useState(false);
@@ -161,13 +165,16 @@ function AppRouter() {
     );
   }
 
+  const focusTimerAction = modules.focusTimer ? openFocusTimer : undefined;
+  const shutdownAction = modules.nightlyCheckin ? openShutdown : undefined;
+
   const page = (() => {
     switch (route) {
       case 'dashboard':
         return (
           <DashboardPage
-            onOpenFocusTimer={openFocusTimer}
-            onOpenShutdown={openShutdown}
+            onOpenFocusTimer={focusTimerAction}
+            onOpenShutdown={shutdownAction}
             onOpenPersonalize={openPersonalize}
           />
         );
@@ -186,8 +193,8 @@ function AppRouter() {
       default:
         return (
           <DashboardPage
-            onOpenFocusTimer={openFocusTimer}
-            onOpenShutdown={openShutdown}
+            onOpenFocusTimer={focusTimerAction}
+            onOpenShutdown={shutdownAction}
             onOpenPersonalize={openPersonalize}
           />
         );
@@ -198,8 +205,8 @@ function AppRouter() {
     <>
       <AppShell
         onOpenCommandPalette={openCommandPalette}
-        onOpenFocusTimer={openFocusTimer}
-        onOpenShutdown={openShutdown}
+        onOpenFocusTimer={focusTimerAction}
+        onOpenShutdown={shutdownAction}
       >
         <Suspense fallback={<PageLoadingFallback />}>{page}</Suspense>
       </AppShell>
@@ -209,8 +216,8 @@ function AppRouter() {
           <CommandPalette
             open={commandOpen}
             onClose={closeCommandPalette}
-            onOpenFocusTimer={openFocusTimer}
-            onOpenShutdown={openShutdown}
+            onOpenFocusTimer={focusTimerAction}
+            onOpenShutdown={shutdownAction}
           />
         </Suspense>
       )}

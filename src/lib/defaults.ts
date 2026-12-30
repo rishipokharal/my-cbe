@@ -3,6 +3,7 @@ import type {
   ActivityCategory,
   AppSettings,
   DayTag,
+  EnabledModules,
   RingColorKey,
   RingConfig,
 } from '../types/cbe';
@@ -344,6 +345,44 @@ export function normalizeRingConfig(raw: unknown): [RingConfig, RingConfig] {
   return [normalizeOne(raw[0], 0), normalizeOne(raw[1], 1)];
 }
 
+export function createDefaultModules(): EnabledModules {
+  return {
+    chessLichess: false,
+    focusTimer: true,
+    nightlyCheckin: true,
+    wellbeing: true,
+  };
+}
+
+export function normalizeEnabledModules(
+  raw: unknown,
+  lichessUsername?: string | null
+): EnabledModules {
+  const def = createDefaultModules();
+  const hasSavedLichess = Boolean(lichessUsername?.trim());
+  if (!raw || typeof raw !== 'object') {
+    return {
+      ...def,
+      chessLichess: hasSavedLichess,
+    };
+  }
+  const obj = raw as Partial<EnabledModules>;
+  return {
+    chessLichess:
+      typeof obj.chessLichess === 'boolean'
+        ? obj.chessLichess
+        : hasSavedLichess,
+    focusTimer:
+      typeof obj.focusTimer === 'boolean' ? obj.focusTimer : def.focusTimer,
+    nightlyCheckin:
+      typeof obj.nightlyCheckin === 'boolean'
+        ? obj.nightlyCheckin
+        : def.nightlyCheckin,
+    wellbeing:
+      typeof obj.wellbeing === 'boolean' ? obj.wellbeing : def.wellbeing,
+  };
+}
+
 export function createDefaultSettings(): AppSettings {
   return {
     id: 'app_settings',
@@ -355,6 +394,7 @@ export function createDefaultSettings(): AppSettings {
     streakRule: 'meets_min',
     lichessUsername: '',
     ringConfig: createDefaultRingConfig(),
+    enabledModules: createDefaultModules(),
     updatedAt: DEFAULT_EPOCH_ISO,
   };
 }

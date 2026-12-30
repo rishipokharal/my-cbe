@@ -18,8 +18,8 @@ import { Modal } from './Modal';
 interface CommandPaletteProps {
   open: boolean;
   onClose: () => void;
-  onOpenFocusTimer: () => void;
-  onOpenShutdown: () => void;
+  onOpenFocusTimer?: () => void;
+  onOpenShutdown?: () => void;
 }
 
 interface PaletteAction {
@@ -77,24 +77,32 @@ export function CommandPalette({
         icon: Calculator,
         run: () => openTrackerForDate(todayKey),
       },
-      {
-        id: 'action-focus-timer',
-        group: 'Quick Actions',
-        label: 'Open Focus Timer',
-        description: 'Start a 30 min study or 15 min Short block',
-        keywords: 'focus timer pomodoro study block short countdown',
-        icon: Timer,
-        run: () => onOpenFocusTimer(),
-      },
-      {
-        id: 'action-nightly-shutdown',
-        group: 'Quick Actions',
-        label: 'Start Nightly Shutdown',
-        description: 'Guided 3-step evening reflection & tomorrow focus',
-        keywords: 'nightly shutdown evening ritual review journal win mood energy',
-        icon: MoonStar,
-        run: () => onOpenShutdown(),
-      },
+      ...(onOpenFocusTimer
+        ? [
+            {
+              id: 'action-focus-timer',
+              group: 'Quick Actions' as const,
+              label: 'Open Focus Timer',
+              description: 'Start a 30 min study or 15 min focus block',
+              keywords: 'focus timer pomodoro study block short countdown',
+              icon: Timer,
+              run: () => onOpenFocusTimer(),
+            },
+          ]
+        : []),
+      ...(onOpenShutdown
+        ? [
+            {
+              id: 'action-nightly-shutdown',
+              group: 'Quick Actions' as const,
+              label: 'Start Nightly Shutdown',
+              description: 'Guided 3-step evening reflection & tomorrow focus',
+              keywords: 'nightly shutdown evening ritual review journal win mood energy',
+              icon: MoonStar,
+              run: () => onOpenShutdown(),
+            },
+          ]
+        : []),
       {
         id: 'action-toggle-theme',
         group: 'Quick Actions',

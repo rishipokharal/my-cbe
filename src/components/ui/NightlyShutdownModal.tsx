@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { useCBE } from '../../context/CBEContext';
 import type { DayTag, EntryItem } from '../../types/cbe';
+import { normalizeEnabledModules } from '../../lib/defaults';
 import { cn } from '../../lib/cn';
 import { Button } from './Button';
 import { Modal } from './Modal';
@@ -48,6 +49,10 @@ export function NightlyShutdownModal({
     openTrackerForDate,
     todayKey,
   } = useCBE();
+  const modules = normalizeEnabledModules(
+    settings.enabledModules,
+    settings.lichessUsername
+  );
 
   const baseId = useId();
   const winId = `${baseId}-win-note`;
@@ -287,65 +292,67 @@ export function NightlyShutdownModal({
             )}
           </fieldset>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <fieldset>
-              <legend className="flex items-center justify-between text-xs font-medium text-[var(--text-secondary)] mb-1.5 w-full">
-                <span>Mood (1–5)</span>
-                {mood && (
-                  <span className="text-[11px] text-[var(--text-primary)]">
-                    {MOOD_LABELS[mood - 1]}
-                  </span>
-                )}
-              </legend>
-              <div className="flex gap-1.5">
-                {[1, 2, 3, 4, 5].map((n) => (
-                  <button
-                    key={n}
-                    type="button"
-                    aria-pressed={mood === n}
-                    onClick={() => setMood(mood === n ? undefined : n)}
-                    className={cn(
-                      'flex-1 h-10 rounded-xl border text-xs font-semibold tabular-nums transition-colors cursor-pointer',
-                      mood === n
-                        ? 'bg-[var(--positive-soft)] border-[var(--positive-border)] text-[var(--positive)]'
-                        : 'bg-[var(--bg-input)] border-[var(--border-subtle)] text-[var(--text-secondary)] hover:border-[var(--border-strong)]'
-                    )}
-                  >
-                    {n}
-                  </button>
-                ))}
-              </div>
-            </fieldset>
+          {modules.wellbeing && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <fieldset>
+                <legend className="flex items-center justify-between text-xs font-medium text-[var(--text-secondary)] mb-1.5 w-full">
+                  <span>Mood (1–5)</span>
+                  {mood && (
+                    <span className="text-[11px] text-[var(--text-primary)]">
+                      {MOOD_LABELS[mood - 1]}
+                    </span>
+                  )}
+                </legend>
+                <div className="flex gap-1.5">
+                  {[1, 2, 3, 4, 5].map((n) => (
+                    <button
+                      key={n}
+                      type="button"
+                      aria-pressed={mood === n}
+                      onClick={() => setMood(mood === n ? undefined : n)}
+                      className={cn(
+                        'flex-1 h-10 rounded-xl border text-xs font-semibold tabular-nums transition-colors cursor-pointer',
+                        mood === n
+                          ? 'bg-[var(--positive-soft)] border-[var(--positive-border)] text-[var(--positive)]'
+                          : 'bg-[var(--bg-input)] border-[var(--border-subtle)] text-[var(--text-secondary)] hover:border-[var(--border-strong)]'
+                      )}
+                    >
+                      {n}
+                    </button>
+                  ))}
+                </div>
+              </fieldset>
 
-            <fieldset>
-              <legend className="flex items-center justify-between text-xs font-medium text-[var(--text-secondary)] mb-1.5 w-full">
-                <span>Energy (1–5)</span>
-                {energy && (
-                  <span className="text-[11px] text-[var(--text-primary)]">
-                    {ENERGY_LABELS[energy - 1]}
-                  </span>
-                )}
-              </legend>
-              <div className="flex gap-1.5">
-                {[1, 2, 3, 4, 5].map((n) => (
-                  <button
-                    key={n}
-                    type="button"
-                    aria-pressed={energy === n}
-                    onClick={() => setEnergy(energy === n ? undefined : n)}
-                    className={cn(
-                      'flex-1 h-10 rounded-xl border text-xs font-semibold tabular-nums transition-colors cursor-pointer',
-                      energy === n
-                        ? 'bg-[var(--amber-soft)] border-[var(--amber)]/45 text-[var(--amber)]'
-                        : 'bg-[var(--bg-input)] border-[var(--border-subtle)] text-[var(--text-secondary)] hover:border-[var(--border-strong)]'
-                    )}
-                  >
-                    {n}
-                  </button>
-                ))}
-              </div>
-            </fieldset>
-          </div>
+              <fieldset>
+                <legend className="flex items-center justify-between text-xs font-medium text-[var(--text-secondary)] mb-1.5 w-full">
+                  <span>Energy (1–5)</span>
+                  {energy && (
+                    <span className="text-[11px] text-[var(--text-primary)]">
+                      {ENERGY_LABELS[energy - 1]}
+                    </span>
+                  )}
+                </legend>
+                <div className="flex gap-1.5">
+                  {[1, 2, 3, 4, 5].map((n) => (
+                    <button
+                      key={n}
+                      type="button"
+                      aria-pressed={energy === n}
+                      onClick={() => setEnergy(energy === n ? undefined : n)}
+                      className={cn(
+                        'flex-1 h-10 rounded-xl border text-xs font-semibold tabular-nums transition-colors cursor-pointer',
+                        energy === n
+                          ? 'bg-[var(--amber-soft)] border-[var(--amber)]/45 text-[var(--amber)]'
+                          : 'bg-[var(--bg-input)] border-[var(--border-subtle)] text-[var(--text-secondary)] hover:border-[var(--border-strong)]'
+                      )}
+                    >
+                      {n}
+                    </button>
+                  ))}
+                </div>
+              </fieldset>
+            </div>
+          )}
 
           <div>
             <label

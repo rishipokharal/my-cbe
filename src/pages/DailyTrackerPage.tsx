@@ -38,7 +38,11 @@ import {
   getRelativeDateLabel,
   shiftDateKey,
 } from '../lib/dates';
-import { CATEGORY_LABELS, DAY_TAG_LABELS } from '../lib/defaults';
+import {
+  CATEGORY_LABELS,
+  DAY_TAG_LABELS,
+  normalizeEnabledModules,
+} from '../lib/defaults';
 import { cn } from '../lib/cn';
 import { Badge } from '../components/ui/Badge';
 import { Button } from '../components/ui/Button';
@@ -66,6 +70,10 @@ export function DailyTrackerPage() {
     settings,
     pushToast,
   } = useCBE();
+  const modules = normalizeEnabledModules(
+    settings.enabledModules,
+    settings.lichessUsername
+  );
 
   const savedEntry = entriesMap.get(selectedTrackerDate) ?? null;
   const yesterdayKey = useMemo(
@@ -585,7 +593,7 @@ export function DailyTrackerPage() {
               Copy Yesterday
             </Button>
           )}
-          {settings.lichessUsername && (
+          {modules.chessLichess && settings.lichessUsername && (
             <Button
               variant="secondary"
               size="sm"
@@ -1056,70 +1064,72 @@ export function DailyTrackerPage() {
 
             {/* Wellbeing & Efficiency Check-in */}
             <div className="space-y-3 pt-1 border-t border-[var(--border-subtle)]">
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <span className="block text-[11px] font-medium text-[var(--text-muted)] mb-1.5">
-                    Mood (1–5)
-                  </span>
-                  <div
-                    role="group"
-                    aria-label="Mood rating 1 to 5"
-                    className="flex items-center gap-1"
-                  >
-                    {RATING_SCALE.map((val) => (
-                      <button
-                        key={val}
-                        type="button"
-                        aria-pressed={mood === val}
-                        aria-label={`Mood ${val} of 5`}
-                        onClick={() => {
-                          setMood((prev) => (prev === val ? undefined : val));
-                          setIsDirty(true);
-                        }}
-                        className={cn(
-                          'flex-1 h-8 rounded-lg text-xs font-semibold tabular-nums border transition-colors cursor-pointer',
-                          mood === val
-                            ? 'bg-[var(--positive-soft)] border-[var(--positive-border)] text-[var(--positive)]'
-                            : 'bg-[var(--bg-input)] border-[var(--border-subtle)] text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-                        )}
-                      >
-                        {val}
-                      </button>
-                    ))}
+              {modules.wellbeing && (
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <span className="block text-[11px] font-medium text-[var(--text-muted)] mb-1.5">
+                      Mood (1–5)
+                    </span>
+                    <div
+                      role="group"
+                      aria-label="Mood rating 1 to 5"
+                      className="flex items-center gap-1"
+                    >
+                      {RATING_SCALE.map((val) => (
+                        <button
+                          key={val}
+                          type="button"
+                          aria-pressed={mood === val}
+                          aria-label={`Mood ${val} of 5`}
+                          onClick={() => {
+                            setMood((prev) => (prev === val ? undefined : val));
+                            setIsDirty(true);
+                          }}
+                          className={cn(
+                            'flex-1 h-8 rounded-lg text-xs font-semibold tabular-nums border transition-colors cursor-pointer',
+                            mood === val
+                              ? 'bg-[var(--positive-soft)] border-[var(--positive-border)] text-[var(--positive)]'
+                              : 'bg-[var(--bg-input)] border-[var(--border-subtle)] text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                          )}
+                        >
+                          {val}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <div>
+                    <span className="block text-[11px] font-medium text-[var(--text-muted)] mb-1.5">
+                      Energy (1–5)
+                    </span>
+                    <div
+                      role="group"
+                      aria-label="Energy rating 1 to 5"
+                      className="flex items-center gap-1"
+                    >
+                      {RATING_SCALE.map((val) => (
+                        <button
+                          key={val}
+                          type="button"
+                          aria-pressed={energy === val}
+                          aria-label={`Energy ${val} of 5`}
+                          onClick={() => {
+                            setEnergy((prev) => (prev === val ? undefined : val));
+                            setIsDirty(true);
+                          }}
+                          className={cn(
+                            'flex-1 h-8 rounded-lg text-xs font-semibold tabular-nums border transition-colors cursor-pointer',
+                            energy === val
+                              ? 'bg-[var(--amber-soft)] border-[#f59e0b]/40 text-[var(--amber)]'
+                              : 'bg-[var(--bg-input)] border-[var(--border-subtle)] text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                          )}
+                        >
+                          {val}
+                        </button>
+                      ))}
+                    </div>
                   </div>
                 </div>
-                <div>
-                  <span className="block text-[11px] font-medium text-[var(--text-muted)] mb-1.5">
-                    Energy (1–5)
-                  </span>
-                  <div
-                    role="group"
-                    aria-label="Energy rating 1 to 5"
-                    className="flex items-center gap-1"
-                  >
-                    {RATING_SCALE.map((val) => (
-                      <button
-                        key={val}
-                        type="button"
-                        aria-pressed={energy === val}
-                        aria-label={`Energy ${val} of 5`}
-                        onClick={() => {
-                          setEnergy((prev) => (prev === val ? undefined : val));
-                          setIsDirty(true);
-                        }}
-                        className={cn(
-                          'flex-1 h-8 rounded-lg text-xs font-semibold tabular-nums border transition-colors cursor-pointer',
-                          energy === val
-                            ? 'bg-[var(--amber-soft)] border-[#f59e0b]/40 text-[var(--amber)]'
-                            : 'bg-[var(--bg-input)] border-[var(--border-subtle)] text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-                        )}
-                      >
-                        {val}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              </div>
+              )}
 
               <div>
                 <div className="flex items-center justify-between gap-2 mb-1.5">

@@ -28,6 +28,7 @@ import {
   createDefaultSettings,
   formatBrandName,
   formatBrandSlug,
+  normalizeEnabledModules,
   normalizeRingConfig,
 } from '../src/lib/defaults.ts';
 import {
@@ -624,5 +625,18 @@ assert.equal(customRings[1].dailyTarget, undefined);
 assert.equal(CATEGORY_LABELS.study, 'Learning & Work');
 assert.equal(CATEGORY_LABELS.content, 'Creation & Projects');
 assert.equal(CATEGORY_LABELS.chess, 'Hobbies & Health');
+
+// 20. Phase 3 optional module toggles
+const defaultMods = normalizeEnabledModules(undefined, '');
+assert.equal(defaultMods.chessLichess, false);
+assert.equal(defaultMods.focusTimer, true);
+assert.equal(defaultMods.nightlyCheckin, true);
+assert.equal(defaultMods.wellbeing, true);
+const legacyChessMods = normalizeEnabledModules(undefined, 'DrNykterstein');
+assert.equal(legacyChessMods.chessLichess, true); // auto-preserved for existing Lichess users
+const customMods = normalizeEnabledModules({ focusTimer: false, chessLichess: true });
+assert.equal(customMods.focusTimer, false);
+assert.equal(customMods.chessLichess, true);
+assert.equal(customMods.wellbeing, true);
 
 console.log('ALL CBE CALCULATION & PERSISTENCE TESTS PASSED!');

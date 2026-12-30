@@ -18,7 +18,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useCBE } from '../context/CBEContext';
-import type { StreakRule } from '../types/cbe';
+import type { EnabledModules, StreakRule } from '../types/cbe';
 import {
   exportAsCSV,
   exportAsJSON,
@@ -26,7 +26,7 @@ import {
   type ParsedImportResult,
 } from '../lib/exportImport';
 import { cn } from '../lib/cn';
-import { formatBrandName } from '../lib/defaults';
+import { formatBrandName, normalizeEnabledModules } from '../lib/defaults';
 import { getPresetLabel } from '../lib/presets';
 import { Badge } from '../components/ui/Badge';
 import { Button } from '../components/ui/Button';
@@ -82,6 +82,18 @@ export function SettingsPage({
     openAuthModal,
     signOut,
   } = useAuth();
+  const modules = normalizeEnabledModules(
+    settings.enabledModules,
+    settings.lichessUsername
+  );
+  const toggleModule = (key: keyof EnabledModules) => {
+    void updateSettings({
+      enabledModules: {
+        ...modules,
+        [key]: !modules[key],
+      },
+    });
+  };
 
   const [userName, setUserName] = useState(settings.userName);
   const [dailyMinTarget, setDailyMinTarget] = useState(
@@ -602,7 +614,71 @@ export function SettingsPage({
         </div>
       </section>
 
+      {/* Optional Modules & Integrations */}
+      <section className="surface-card p-5 space-y-3.5">
+        <div>
+          <h2 className="text-sm font-semibold">Modules &amp; Integrations</h2>
+          <p className="text-xs text-[var(--text-muted)] mt-0.5">
+            Turn optional tools on or off so the app stays focused on what you use.
+          </p>
+        </div>
+        <div className="divide-y divide-[var(--border-subtle)]">
+          {(
+            [
+              {
+                key: 'focusTimer',
+                label: 'Focus Timer',
+                desc: 'Shows the Focus Timer button in the header, Dashboard & Command Palette.',
+              },
+              {
+                key: 'nightlyCheckin',
+                label: 'Nightly Check-in',
+                desc: 'Shows the 3-step evening reflection wizard in the sidebar & Dashboard.',
+              },
+              {
+                key: 'wellbeing',
+                label: 'Mood & Energy Ratings',
+                desc: 'Shows 1–5 mood and energy selectors when logging a day.',
+              },
+              {
+                key: 'chessLichess',
+                label: 'Chess & Lichess Integration',
+                desc: 'Enables the Lichess rating card and Pull Chess button in Daily Tracker.',
+              },
+            ] as Array<{ key: keyof EnabledModules; label: string; desc: string }>
+          ).map((mod) => {
+            const enabled = modules[mod.key];
+            return (
+              <div
+                key={mod.key}
+                className="flex items-center justify-between gap-3 py-3 first:pt-1 last:pb-0"
+              >
+                <div className="min-w-0">
+                  <div className="text-xs font-semibold text-[var(--text-primary)]">
+                    {mod.label}
+                  </div>
+                  <div className="text-[11px] text-[var(--text-muted)] mt-0.5">
+                    {mod.desc}
+                  </div>
+                </div>
+                <Button
+                  type="button"
+                  variant={enabled ? 'positive' : 'secondary'}
+                  size="sm"
+                  onClick={() => toggleModule(mod.key)}
+                  aria-pressed={enabled}
+                  className="shrink-0 min-w-[54px]"
+                >
+                  {enabled ? 'On' : 'Off'}
+                </Button>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
       {/* Optional Lichess Read-Only Sync */}
+      {modules.chessLichess && (
       <section className="surface-card p-5 space-y-3.5">
         <div>
           <h2 className="text-sm font-semibold">Lichess</h2>
@@ -691,6 +767,7 @@ export function SettingsPage({
           </div>
         )}
       </section>
+      )}
 
       {/* Data Storage & Backup */}
       <section className="surface-card p-5 space-y-4">

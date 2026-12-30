@@ -130,6 +130,13 @@ export interface RingConfig {
   color: RingColorKey;
 }
 
+export interface EnabledModules {
+  chessLichess: boolean;
+  focusTimer: boolean;
+  nightlyCheckin: boolean;
+  wellbeing: boolean;
+}
+
 export interface AppSettings {
   id: 'app_settings';
   userName: string;
@@ -144,6 +151,7 @@ export interface AppSettings {
   interestPresets?: InterestPresetId[];
   onboardingDone?: boolean;
   ringConfig?: [RingConfig, RingConfig];
+  enabledModules?: EnabledModules;
   updatedAt: string;
 }
 
