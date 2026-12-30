@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en" class="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>RISHI CBE – Personal Performance Tracker</title>
+    <meta
+      name="description"
+      content="Measure daily productivity with Pat Riley's CBE (Contribution to Basketball Excellence) scoring system. Local-first persistent performance tracking."
+    />
+    <meta name="theme-color" content="#000000" />
+    <meta name="color-scheme" content="dark light" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="RISHI CBE" />
+
+    <!-- Open Graph / Social -->
+    <meta property="og:title" content="RISHI CBE – Personal Performance Tracker" />
+    <meta
+      property="og:description"
+      content="Measure daily productivity with Pat Riley's CBE scoring system. Local-first, offline-ready performance tracking."
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:image" content="/icons/icon-512.png" />
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:title" content="RISHI CBE – Personal Performance Tracker" />
+    <meta
+      name="twitter:description"
+      content="Local-first personal performance tracker inspired by Pat Riley's CBE system."
+    />
+    <meta name="twitter:image" content="/icons/icon-512.png" />
+
+    <!-- PWA Manifest & Icons -->
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230a0a0c'/%3E%3Ccircle cx='16' cy='16' r='10' fill='none' stroke='%2322c55e' stroke-width='3' stroke-dasharray='48 16' stroke-linecap='round' transform='rotate(-90 16 16)'/%3E%3Ccircle cx='16' cy='16' r='3' fill='%23fafafa'/%3E%3C/svg%3E"
+    />
+
+    <!-- Self-hosted Inter variable font (zero render-blocking external CSS, works offline) -->
+    <link
+      rel="preload"
+      href="/fonts/inter-var-latin.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <style>
+      @font-face {
+        font-family: 'Inter';
+        font-style: normal;
+        font-weight: 100 900;
+        font-display: swap;
+        src: url('/fonts/inter-var-latin.woff2') format('woff2');
+      }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

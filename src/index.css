@@ -1,0 +1,256 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+
+:root {
+  color-scheme: dark;
+  /* Apple Health / Fitness / Whoop OLED True-Black Hierarchy */
+  --bg-canvas: #000000;
+  --bg-sidebar: #0b0b0d;
+  --bg-card: #1c1c1e;
+  --bg-card-hover: #242428;
+  --bg-elevated: #2c2c2e;
+  --bg-input: #141416;
+  --border-subtle: rgba(255, 255, 255, 0.065);
+  --border-strong: rgba(255, 255, 255, 0.14);
+  --text-primary: #ffffff;
+  --text-secondary: #c7c7cc;
+  --text-muted: #98989f;
+
+  /* Vitality / Semantic Health Accents */
+  --positive: #30d158;
+  --positive-lime: #92e82a;
+  --positive-soft: rgba(48, 209, 88, 0.14);
+  --positive-border: rgba(48, 209, 88, 0.3);
+  --negative: #ff6961;
+  --negative-core: #ff453a;
+  --negative-soft: rgba(255, 69, 58, 0.14);
+  --negative-border: rgba(255, 69, 58, 0.32);
+  --amber: #ff9f0a;
+  --amber-soft: rgba(255, 159, 10, 0.14);
+
+  /* Category Biometric Accents (Apple Health / Fitbit / Garmin inspired) */
+  --cat-study: #32ade6;
+  --cat-study-soft: rgba(50, 173, 230, 0.15);
+  --cat-content: #ff9f0a;
+  --cat-content-soft: rgba(255, 159, 10, 0.15);
+  --cat-chess: #bf5af2;
+  --cat-chess-soft: rgba(191, 90, 242, 0.16);
+  --cat-discipline: #30d158;
+  --cat-discipline-soft: rgba(48, 209, 88, 0.15);
+
+  --chart-grid: rgba(255, 255, 255, 0.07);
+  --tooltip-bg: #242426;
+  --glass-bg: rgba(8, 8, 10, 0.9);
+  --ring-well: #000000;
+  --card-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+
+:root.light {
+  color-scheme: light;
+  /* Apple Health iOS Grouped Light Mode */
+  --bg-canvas: #f2f2f7;
+  --bg-sidebar: #ffffff;
+  --bg-card: #ffffff;
+  --bg-card-hover: #f9f9fb;
+  --bg-elevated: #e8e8ed;
+  --bg-input: #f2f2f7;
+  --border-subtle: rgba(0, 0, 0, 0.06);
+  --border-strong: rgba(0, 0, 0, 0.13);
+  --text-primary: #09090b;
+  --text-secondary: #3a3a3c;
+  --text-muted: #52525b;
+
+  --positive: #15803d;
+  --positive-lime: #16a34a;
+  --positive-soft: rgba(21, 128, 61, 0.1);
+  --positive-border: rgba(21, 128, 61, 0.24);
+  --negative: #dc2626;
+  --negative-core: #dc2626;
+  --negative-soft: rgba(220, 38, 38, 0.1);
+  --negative-border: rgba(220, 38, 38, 0.24);
+  --amber: #b45309;
+  --amber-soft: rgba(180, 83, 9, 0.1);
+
+  --cat-study: #0284c7;
+  --cat-study-soft: rgba(2, 132, 199, 0.1);
+  --cat-content: #c2410c;
+  --cat-content-soft: rgba(194, 65, 12, 0.1);
+  --cat-chess: #7e22ce;
+  --cat-chess-soft: rgba(126, 34, 206, 0.1);
+  --cat-discipline: #15803d;
+  --cat-discipline-soft: rgba(21, 128, 61, 0.1);
+
+  --chart-grid: rgba(0, 0, 0, 0.07);
+  --tooltip-bg: #ffffff;
+  --glass-bg: rgba(242, 242, 247, 0.92);
+  --ring-well: #111114;
+  --card-shadow: 0 2px 10px rgba(0, 0, 0, 0.04);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Crisp custom scrollbars */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(152, 152, 159, 0.28);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(152, 152, 159, 0.44);
+}
+
+/* Subtle entrance & state animations */
+@keyframes fadeSlideUp {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes scaleIn {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes pulseRing {
+  0% {
+    box-shadow: 0 0 0 0 rgba(48, 209, 88, 0.35);
+  }
+  70% {
+    box-shadow: 0 0 0 12px rgba(48, 209, 88, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(48, 209, 88, 0);
+  }
+}
+
+.animate-page {
+  animation: fadeSlideUp 0.26s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-modal {
+  animation: scaleIn 0.18s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Apple Health / Fluent Bento Card Surface */
+.surface-card {
+  background-color: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: 22px;
+  box-shadow: var(--card-shadow);
+  transition: border-color 180ms ease, background-color 180ms ease, transform 180ms ease;
+}
+
+.surface-card-interactive:hover {
+  border-color: var(--border-strong);
+  background-color: var(--bg-card-hover);
+}
+
+/* Recessed OLED well for Apple Fitness Activity Rings */
+.rings-well {
+  background-color: var(--ring-well);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  border-radius: 9999px;
+}
+
+/* Frosted glass bar (Microsoft Fluent / Apple iOS chrome) */
+.glass-chrome {
+  background-color: var(--glass-bg);
+  backdrop-filter: saturate(180%) blur(20px);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+}
+
+/* Hide duplicate Edge/IE native password reveal icon */
+input::-ms-reveal,
+input::-ms-clear {
+  display: none;
+}
+
+/* Date input icon visibility */
+:root input[type="date"]::-webkit-calendar-picker-indicator {
+  filter: invert(0.8);
+  cursor: pointer;
+}
+
+:root.light input[type="date"]::-webkit-calendar-picker-indicator {
+  filter: invert(0.15);
+}
+
+/* Focus ring */
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid rgba(48, 209, 88, 0.7);
+  outline-offset: 2px;
+}
+
+/* Range input styling */
+input[type="range"] {
+  accent-color: #30d158;
+}
+
+/* Safe-area bottom padding utility for mobile bars */
+.pb-safe {
+  padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+}
+
+/* Respect reduced motion preferences */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  .animate-page,
+  .animate-modal {
+    animation: none !important;
+    transform: none !important;
+    opacity: 1 !important;
+  }
+}

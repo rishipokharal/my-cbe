@@ -1,0 +1,8 @@
+node_modules
+dist
+.vercel
+rishi-cbe.zip
+*.tsbuildinfo
+*.local
+.env
+.env.*
