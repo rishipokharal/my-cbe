@@ -114,8 +114,9 @@ export function AppShell({
     useReduceMotion();
 
   const brandName = formatBrandName(settings.userName);
-  const displayName = settings.userName.trim() || 'My';
-  const avatarInitial = displayName.charAt(0).toUpperCase() || 'M';
+  const rawName = settings.userName.trim();
+  const displayName = !rawName || rawName === 'My' ? 'My Account' : rawName;
+  const avatarInitial = rawName && rawName !== 'My' ? rawName.charAt(0).toUpperCase() : 'M';
   const isDark = settings.theme === 'dark';
 
   const [mobileOpen, setMobileOpen] = useState(false);

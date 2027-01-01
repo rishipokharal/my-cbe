@@ -590,10 +590,10 @@ assert.ok(
 // 17. Dynamic brand name & export filename slug helpers
 assert.equal(formatBrandName('Alex'), 'ALEX CBE');
 assert.equal(formatBrandName('  priya sharma  '), 'PRIYA SHARMA CBE');
-assert.equal(formatBrandName(''), 'RISHI CBE');
+assert.equal(formatBrandName(''), 'MY CBE');
 assert.equal(formatBrandSlug('Alex'), 'alex');
 assert.equal(formatBrandSlug('  Priya Sharma! '), 'priya-sharma');
-assert.equal(formatBrandSlug(''), 'rishi');
+assert.equal(formatBrandSlug(''), 'my');
 
 // 18. Phase 1 interest presets: multi-select deduplication, blank slate & target scaling
 assert.equal(INTEREST_PRESETS.length, 6);

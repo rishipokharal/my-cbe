@@ -390,7 +390,10 @@ export function DashboardPage({
         <div className="min-w-0">
           <div className="kicker">Today&apos;s overview</div>
           <h1 className="font-display text-[clamp(1.75rem,2.8vw,2.35rem)] text-[var(--text-primary)] leading-[1.15] mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
-            <span>{getTimeGreeting()},</span>
+            <span>
+              {getTimeGreeting()}
+              {settings.userName.trim() === 'My' ? '' : ','}
+            </span>
             {editingName ? (
               <span className="inline-flex items-center gap-1.5">
                 <input
@@ -446,7 +449,11 @@ export function DashboardPage({
                 aria-label={`Display name ${settings.userName}. Click to rename.`}
                 className="group inline-flex items-center gap-1.5 border-b-2 border-dashed border-[var(--positive-border)] hover:border-[var(--positive)] cursor-pointer transition-colors"
               >
-                <span>{settings.userName}</span>
+                <span>
+                  {settings.userName.trim() === 'My'
+                    ? 'there'
+                    : settings.userName}
+                </span>
                 <Pencil className="w-4 h-4 text-[var(--text-muted)] opacity-0 group-hover:opacity-100 transition-opacity" />
               </button>
             )}

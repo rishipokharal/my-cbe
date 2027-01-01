@@ -182,7 +182,7 @@ export function SettingsPage({
     const dm = Math.max(1, Math.round(Number(dailyMinTarget) || 10));
     const wt = Math.max(1, Math.round(Number(weeklyTarget) || 70));
     await updateSettings({
-      userName: userName.trim() || 'Rishi',
+      userName: userName.trim() || 'My',
       dailyMinTarget: dm,
       weeklyTarget: wt,
       nextWeekGrowthPercent: growthPercent,

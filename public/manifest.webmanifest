@@ -1,6 +1,6 @@
 {
-  "name": "RISHI CBE – Personal Performance Tracker",
-  "short_name": "RISHI CBE",
+  "name": "My CBE – Personal Performance Tracker",
+  "short_name": "My CBE",
   "description": "Local-first daily performance tracker inspired by Pat Riley's CBE scoring system.",
   "start_url": "/",
   "scope": "/",

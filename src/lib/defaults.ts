@@ -386,7 +386,7 @@ export function normalizeEnabledModules(
 export function createDefaultSettings(): AppSettings {
   return {
     id: 'app_settings',
-    userName: 'Rishi',
+    userName: 'My',
     theme: 'dark',
     dailyMinTarget: 10,
     weeklyTarget: 70,
@@ -404,15 +404,15 @@ export const DEFAULT_SETTINGS: AppSettings = createDefaultSettings();
 
 export function formatBrandName(userName?: string | null): string {
   const clean = userName?.trim();
-  return `${(clean || 'Rishi').toUpperCase()} CBE`;
+  return `${(clean || 'My').toUpperCase()} CBE`;
 }
 
 export function formatBrandSlug(userName?: string | null): string {
-  const clean = (userName?.trim() || 'rishi')
+  const clean = (userName?.trim() || 'my')
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '');
-  return clean || 'rishi';
+  return clean || 'my';
 }
 
 export const CATEGORY_LABELS: Record<string, string> = {

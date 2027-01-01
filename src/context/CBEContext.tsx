@@ -315,7 +315,8 @@ export function CBEProvider({ children }: { children: React.ReactNode }) {
               (isBrandNewCloudAccount &&
                 (entriesRef.current.length === 0 ||
                   (Boolean(userMetaNameRef.current) &&
-                    settingsRef.current.userName === 'Rishi'))));
+                    (settingsRef.current.userName === 'My' ||
+                      settingsRef.current.userName === 'Rishi')))));
           const localForMerge = shouldApplyAccountName
             ? {
                 activities: activitiesRef.current,

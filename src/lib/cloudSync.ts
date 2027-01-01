@@ -157,7 +157,7 @@ function rowToSettings(row: SettingsRow): AppSettings {
   return {
     ...createDefaultSettings(),
     id: 'app_settings',
-    userName: row.user_name || 'Rishi',
+    userName: row.user_name || 'My',
     theme: row.theme === 'light' ? 'light' : 'dark',
     dailyMinTarget: row.daily_min_target,
     weeklyTarget: row.weekly_target,
@@ -180,7 +180,7 @@ function rowToSettings(row: SettingsRow): AppSettings {
 function settingsToRow(userId: string, s: AppSettings): SettingsRow {
   return {
     user_id: userId,
-    user_name: s.userName || 'Rishi',
+    user_name: s.userName || 'My',
     theme: s.theme,
     daily_min_target: Math.max(1, Math.round(s.dailyMinTarget)),
     weekly_target: Math.max(1, Math.round(s.weeklyTarget)),
