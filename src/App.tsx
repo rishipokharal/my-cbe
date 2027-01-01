@@ -4,9 +4,11 @@ import { AuthProvider } from './context/AuthContext';
 import { CBEProvider, useCBE } from './context/CBEContext';
 import { AppShell } from './components/layout/AppShell';
 import { AuthModal } from './components/ui/AuthModal';
+import { GooFilterDefs } from './components/ui/LiquidSwitch';
 import { ToastViewport } from './components/ui/Toast';
 import { DashboardPage } from './pages/DashboardPage';
 import { formatBrandName, normalizeEnabledModules } from './lib/defaults';
+import { readReduceMotion } from './lib/motion';
 import type { NavRoute } from './types/cbe';
 
 // Keep Dashboard eager for instant first paint; code-split all secondary pages & overlays
@@ -18,13 +20,8 @@ const DailyTrackerPage = lazy(() =>
 const HistoryPage = lazy(() =>
   import('./pages/HistoryPage').then((m) => ({ default: m.HistoryPage }))
 );
-const AnalyticsPage = lazy(() =>
-  import('./pages/AnalyticsPage').then((m) => ({ default: m.AnalyticsPage }))
-);
-const WeeklyReportsPage = lazy(() =>
-  import('./pages/WeeklyReportsPage').then((m) => ({
-    default: m.WeeklyReportsPage,
-  }))
+const ProgressPage = lazy(() =>
+  import('./pages/ProgressPage').then((m) => ({ default: m.ProgressPage }))
 );
 const ActivitiesPage = lazy(() =>
   import('./pages/ActivitiesPage').then((m) => ({ default: m.ActivitiesPage }))
@@ -66,15 +63,19 @@ const VALID_ROUTES = new Set<NavRoute>([
 
 function PageLoadingFallback() {
   return (
-    <div
-      className="min-h-[320px] flex items-center justify-center text-[var(--text-secondary)]"
-      role="status"
-      aria-live="polite"
-    >
-      <div className="flex flex-col items-center gap-3">
-        <div className="w-8 h-8 rounded-full border-2 border-[var(--border-subtle)] border-t-[#22c55e] animate-spin" />
-        <span className="text-xs tracking-wide">Loading view…</span>
+    <div className="space-y-4" role="status" aria-live="polite">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div className="surface-card p-5">
+          <div className="skeleton-shimmer h-40 w-full" />
+        </div>
+        <div className="surface-card p-5">
+          <div className="skeleton-shimmer h-40 w-full" />
+        </div>
       </div>
+      <div className="surface-card p-5">
+        <div className="skeleton-shimmer h-28 w-full" />
+      </div>
+      <span className="sr-only">Loading view…</span>
     </div>
   );
 }
@@ -98,6 +99,13 @@ function AppRouter() {
   const closeShutdown = useCallback(() => setShutdownOpen(false), []);
   const openPersonalize = useCallback(() => setPersonalizeOpen(true), []);
   const closePersonalize = useCallback(() => setPersonalizeOpen(false), []);
+
+  // Apply saved Reduce Motion preference before first interaction
+  useEffect(() => {
+    document.documentElement.dataset.motion = readReduceMotion()
+      ? 'reduced'
+      : 'full';
+  }, []);
 
   // Support PWA manifest shortcut URLs like /?route=tracker
   useEffect(() => {
@@ -183,9 +191,9 @@ function AppRouter() {
       case 'history':
         return <HistoryPage />;
       case 'analytics':
-        return <AnalyticsPage />;
+        return <ProgressPage activeTab="trends" />;
       case 'reports':
-        return <WeeklyReportsPage />;
+        return <ProgressPage activeTab="week" />;
       case 'activities':
         return <ActivitiesPage onOpenPersonalize={openPersonalize} />;
       case 'settings':
@@ -245,6 +253,7 @@ export function App() {
     <ToastProvider>
       <AuthProvider>
         <CBEProvider>
+          <GooFilterDefs />
           <AppRouter />
           <AuthModal />
           <ToastViewport />

@@ -8,11 +8,9 @@ import {
   FileSpreadsheet,
   Loader2,
   LogOut,
-  Moon,
   RefreshCw,
   RotateCcw,
   Sparkles,
-  Sun,
   Trash2,
   Upload,
 } from 'lucide-react';
@@ -27,10 +25,12 @@ import {
 } from '../lib/exportImport';
 import { cn } from '../lib/cn';
 import { formatBrandName, normalizeEnabledModules } from '../lib/defaults';
+import { useReduceMotion } from '../lib/motion';
 import { getPresetLabel } from '../lib/presets';
 import { Badge } from '../components/ui/Badge';
 import { Button } from '../components/ui/Button';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
+import { LiquidSwitch } from '../components/ui/LiquidSwitch';
 import { Modal } from '../components/ui/Modal';
 
 interface LichessUserStats {
@@ -86,13 +86,18 @@ export function SettingsPage({
     settings.enabledModules,
     settings.lichessUsername
   );
+  const { reduced: motionReduced, toggle: toggleReduceMotion } =
+    useReduceMotion();
   const toggleModule = (key: keyof EnabledModules) => {
-    void updateSettings({
-      enabledModules: {
-        ...modules,
-        [key]: !modules[key],
+    void updateSettings(
+      {
+        enabledModules: {
+          ...modules,
+          [key]: !modules[key],
+        },
       },
-    });
+      { silent: true }
+    );
   };
 
   const [userName, setUserName] = useState(settings.userName);
@@ -184,11 +189,6 @@ export function SettingsPage({
       streakRule,
       lichessUsername: lichessUsername.trim() || undefined,
     });
-  };
-
-  const handleThemeSwitch = (theme: 'dark' | 'light') => {
-    updateThemeColorMeta(theme);
-    void updateSettings({ theme });
   };
 
   const handlePullLichess = async () => {
@@ -539,41 +539,54 @@ export function SettingsPage({
         </section>
       )}
 
-      {/* Appearance */}
-      <section className="surface-card p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      {/* Appearance & Motion */}
+      <section className="surface-card p-5 space-y-3.5">
         <div>
-          <h2 className="text-sm font-semibold">Appearance</h2>
+          <h2 className="text-sm font-semibold">Appearance &amp; Motion</h2>
           <p className="text-xs text-[var(--text-muted)] mt-0.5">
-            Choose your preferred theme.
+            Synced with the account menu at the bottom of the sidebar.
           </p>
         </div>
-        <div className="inline-flex rounded-xl bg-[var(--bg-input)] border border-[var(--border-subtle)] p-1 self-start">
-          <button
-            type="button"
-            onClick={() => handleThemeSwitch('dark')}
-            className={cn(
-              'inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-medium cursor-pointer transition-colors',
-              settings.theme === 'dark'
-                ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)]'
-                : 'text-[var(--text-muted)]'
-            )}
-          >
-            <Moon className="w-3.5 h-3.5" />
-            Dark
-          </button>
-          <button
-            type="button"
-            onClick={() => handleThemeSwitch('light')}
-            className={cn(
-              'inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-medium cursor-pointer transition-colors',
-              settings.theme === 'light'
-                ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)]'
-                : 'text-[var(--text-muted)]'
-            )}
-          >
-            <Sun className="w-3.5 h-3.5" />
-            Light
-          </button>
+        <div className="divide-y divide-[var(--border-subtle)]">
+          <div className="flex items-center justify-between gap-3 py-3 first:pt-1">
+            <div>
+              <div className="text-xs font-semibold text-[var(--text-primary)]">
+                Theme
+              </div>
+              <div className="text-[11px] text-[var(--text-muted)] mt-0.5">
+                Switch between OLED Dark and Apple Health Light.
+              </div>
+            </div>
+            <LiquidSwitch
+              checked={settings.theme === 'dark'}
+              onChange={() =>
+                void updateSettings(
+                  { theme: settings.theme === 'dark' ? 'light' : 'dark' },
+                  { silent: true }
+                )
+              }
+              ariaLabel="Toggle OLED dark theme"
+              onLabel="OLED"
+              offLabel="Light"
+            />
+          </div>
+          <div className="flex items-center justify-between gap-3 py-3 last:pb-0">
+            <div>
+              <div className="text-xs font-semibold text-[var(--text-primary)]">
+                Reduce Motion
+              </div>
+              <div className="text-[11px] text-[var(--text-muted)] mt-0.5">
+                Turn off slide, pulse, and gooey switch animations (stored locally).
+              </div>
+            </div>
+            <LiquidSwitch
+              checked={motionReduced}
+              onChange={toggleReduceMotion}
+              ariaLabel="Toggle reduce motion"
+              onLabel="On"
+              offLabel="Off"
+            />
+          </div>
         </div>
       </section>
 
@@ -603,14 +616,13 @@ export function SettingsPage({
             }}
             className="h-9 px-3 rounded-xl bg-[var(--bg-input)] border border-[var(--border-subtle)] text-xs font-medium text-[var(--text-primary)] tabular-nums"
           />
-          <Button
-            type="button"
-            variant={reminderEnabled ? 'positive' : 'secondary'}
-            size="sm"
-            onClick={() => void handleToggleReminder(!reminderEnabled)}
-          >
-            {reminderEnabled ? 'On' : 'Off'}
-          </Button>
+          <LiquidSwitch
+            checked={reminderEnabled}
+            onChange={() => void handleToggleReminder(!reminderEnabled)}
+            ariaLabel="Toggle nightly reminder"
+            onLabel="On"
+            offLabel="Off"
+          />
         </div>
       </section>
 
@@ -661,16 +673,13 @@ export function SettingsPage({
                     {mod.desc}
                   </div>
                 </div>
-                <Button
-                  type="button"
-                  variant={enabled ? 'positive' : 'secondary'}
-                  size="sm"
-                  onClick={() => toggleModule(mod.key)}
-                  aria-pressed={enabled}
-                  className="shrink-0 min-w-[54px]"
-                >
-                  {enabled ? 'On' : 'Off'}
-                </Button>
+                <LiquidSwitch
+                  checked={enabled}
+                  onChange={() => toggleModule(mod.key)}
+                  ariaLabel={`Toggle ${mod.label}`}
+                  onLabel="On"
+                  offLabel="Off"
+                />
               </div>
             );
           })}

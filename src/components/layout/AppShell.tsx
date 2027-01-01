@@ -1,8 +1,8 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   BarChart3,
   Calculator,
-  CalendarRange,
+  ChevronsUpDown,
   Cloud,
   CloudOff,
   Command,
@@ -25,10 +25,13 @@ import type { NavRoute } from '../../types/cbe';
 import { cn } from '../../lib/cn';
 import { formatFullDate } from '../../lib/dates';
 import { formatBrandName } from '../../lib/defaults';
+import { useReduceMotion } from '../../lib/motion';
 import { Button } from '../ui/Button';
+import { LiquidSwitch } from '../ui/LiquidSwitch';
 
 interface NavItem {
   id: NavRoute;
+  match: NavRoute[];
   label: string;
   shortLabel: string;
   shortcut: string;
@@ -39,57 +42,46 @@ interface NavItem {
 export const NAV_ITEMS: NavItem[] = [
   {
     id: 'dashboard',
-    label: 'Dashboard',
-    shortLabel: 'Dashboard',
+    match: ['dashboard'],
+    label: 'Summary',
+    shortLabel: 'Summary',
     shortcut: '1',
     icon: LayoutDashboard,
     subtitle: 'Daily snapshot & weekly momentum',
   },
   {
-    id: 'tracker',
-    label: 'Daily Tracker',
-    shortLabel: 'Tracker',
-    shortcut: '2',
-    icon: Calculator,
-    subtitle: 'Log activities & compute one CBE score',
-  },
-  {
     id: 'history',
+    match: ['history'],
     label: 'History',
     shortLabel: 'History',
-    shortcut: '3',
+    shortcut: '2',
     icon: History,
     subtitle: 'Browse, edit, search & manage saved days',
   },
   {
-    id: 'analytics',
-    label: 'Analytics',
-    shortLabel: 'Analytics',
-    shortcut: '4',
-    icon: BarChart3,
-    subtitle: 'Trends, breakdowns & consistency heatmap',
-  },
-  {
     id: 'reports',
-    label: 'Weekly Reports',
-    shortLabel: 'Reports',
-    shortcut: '5',
-    icon: CalendarRange,
-    subtitle: 'Weekly scorecard & 1–5% next target',
+    match: ['reports', 'analytics'],
+    label: 'Progress',
+    shortLabel: 'Progress',
+    shortcut: '3',
+    icon: BarChart3,
+    subtitle: 'Weekly scorecard, trends & consistency',
   },
   {
     id: 'activities',
-    label: 'Activities & Point Settings',
+    match: ['activities'],
+    label: 'Activities',
     shortLabel: 'Activities',
-    shortcut: '6',
+    shortcut: '4',
     icon: SlidersHorizontal,
     subtitle: 'Customize positive & negative point values',
   },
   {
     id: 'settings',
+    match: ['settings'],
     label: 'Settings',
     shortLabel: 'Settings',
-    shortcut: '7',
+    shortcut: '5',
     icon: Settings,
     subtitle: 'Goals, backups, import/export & preferences',
   },
@@ -121,11 +113,53 @@ export function AppShell({
     settings,
     streakStats,
     openTrackerForDate,
+    updateSettings,
   } = useCBE();
-  const brandName = formatBrandName(settings.userName);
-  const [mobileOpen, setMobileOpen] = useState(false);
+  const { reduced: motionReduced, toggle: toggleReduceMotion } =
+    useReduceMotion();
 
-  const activeNav = NAV_ITEMS.find((n) => n.id === route) ?? NAV_ITEMS[0];
+  const brandName = formatBrandName(settings.userName);
+  const displayName = settings.userName.trim() || 'My';
+  const avatarInitial = displayName.charAt(0).toUpperCase() || 'M';
+  const isDark = settings.theme === 'dark';
+
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const [accountOpen, setAccountOpen] = useState(false);
+  const accountWrapRef = useRef<HTMLDivElement>(null);
+
+  const activeNav =
+    route === 'tracker'
+      ? {
+          id: 'tracker' as NavRoute,
+          label: 'Daily Log',
+          shortLabel: 'Log',
+          subtitle: 'Log activities & compute one CBE score',
+        }
+      : (NAV_ITEMS.find((n) => n.match.includes(route)) ?? NAV_ITEMS[0]);
+
+  // Close account popover on outside click or Escape
+  useEffect(() => {
+    if (!accountOpen) return;
+    const onPointerDown = (e: MouseEvent) => {
+      if (
+        accountWrapRef.current &&
+        !accountWrapRef.current.contains(e.target as Node)
+      ) {
+        setAccountOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setAccountOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [accountOpen]);
 
   // Lock body scroll while mobile drawer is open & close on Escape
   useEffect(() => {
@@ -145,7 +179,7 @@ export function AppShell({
     };
   }, [mobileOpen]);
 
-  // Global single-key navigation shortcuts (1-7)
+  // Global single-key navigation shortcuts (1-5)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
@@ -160,7 +194,6 @@ export function AppShell({
         ) {
           return;
         }
-        // Don't switch pages while a modal dialog is open
         if (document.querySelector('[role="dialog"][aria-modal="true"]')) {
           return;
         }
@@ -179,6 +212,14 @@ export function AppShell({
   const handleNav = (id: NavRoute) => {
     setRoute(id);
     setMobileOpen(false);
+    setAccountOpen(false);
+  };
+
+  const handleToggleTheme = () => {
+    void updateSettings(
+      { theme: isDark ? 'light' : 'dark' },
+      { silent: true }
+    );
   };
 
   const SidebarContent = (
@@ -190,7 +231,7 @@ export function AppShell({
           onClick={() => handleNav('dashboard')}
           className="flex items-center gap-3 text-left cursor-pointer group"
         >
-          <div className="w-9 h-9 rounded-xl bg-black border border-white/10 flex items-center justify-center shrink-0 shadow-[0_0_24px_rgba(48,209,88,0.16)] group-hover:border-white/25 transition-colors">
+          <div className="w-10 h-10 rounded-xl bg-black border border-white/10 flex items-center justify-center shrink-0 shadow-[0_0_24px_rgba(48,209,88,0.18)] group-hover:scale-105 group-hover:-rotate-3 transition-transform">
             <svg width="24" height="24" viewBox="0 0 28 28" fill="none" aria-hidden="true">
               <circle cx="14" cy="14" r="10.5" stroke="rgba(48,209,88,0.2)" strokeWidth="2.4" />
               <circle cx="14" cy="14" r="10.5" stroke="#30d158" strokeWidth="2.4" strokeLinecap="round" strokeDasharray="50 18" transform="rotate(-90 14 14)" />
@@ -201,7 +242,7 @@ export function AppShell({
             </svg>
           </div>
           <div className="min-w-0">
-            <div className="text-sm font-bold tracking-tight text-[var(--text-primary)] leading-tight truncate">
+            <div className="font-display text-base text-[var(--text-primary)] leading-tight truncate">
               {brandName}
             </div>
             <div className="text-[11px] text-[var(--text-muted)] truncate mt-0.5">
@@ -219,11 +260,11 @@ export function AppShell({
         </button>
       </div>
 
-      {/* Navigation */}
+      {/* Simplified 5-item Navigation */}
       <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto" aria-label="Primary">
         {NAV_ITEMS.map((item) => {
           const Icon = item.icon;
-          const active = route === item.id;
+          const active = item.match.includes(route);
           return (
             <button
               key={item.id}
@@ -231,10 +272,10 @@ export function AppShell({
               onClick={() => handleNav(item.id)}
               aria-current={active ? 'page' : undefined}
               className={cn(
-                'w-full flex items-center gap-3 px-3 py-2.5 min-h-[42px] rounded-xl text-sm font-medium transition-all duration-150 cursor-pointer text-left',
+                'w-full flex items-center gap-3 px-3 py-2.5 min-h-[44px] rounded-xl text-sm font-semibold transition-all duration-150 cursor-pointer text-left',
                 active
-                  ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)] border border-[var(--border-strong)] shadow-sm'
-                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]/60 border border-transparent'
+                  ? 'bg-[var(--positive-soft)] text-[var(--positive)] border border-[var(--positive-border)]'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]/70 border border-transparent hover:translate-x-0.5'
               )}
             >
               <Icon
@@ -244,7 +285,14 @@ export function AppShell({
                 )}
               />
               <span className="truncate flex-1">{item.label}</span>
-              <span className="hidden lg:inline-flex items-center justify-center text-[10px] font-medium text-[var(--text-muted)] bg-[var(--bg-card)] border border-[var(--border-subtle)] rounded px-1.5 py-0.5 tabular-nums">
+              <span
+                className={cn(
+                  'hidden lg:inline-flex items-center justify-center text-[10px] font-medium rounded px-1.5 py-0.5 tabular-nums border',
+                  active
+                    ? 'bg-[var(--bg-card)]/60 border-[var(--positive-border)] text-[var(--positive)]'
+                    : 'bg-[var(--bg-card)] border-[var(--border-subtle)] text-[var(--text-muted)]'
+                )}
+              >
                 {item.shortcut}
               </span>
             </button>
@@ -252,78 +300,185 @@ export function AppShell({
         })}
       </nav>
 
-      {/* Bottom Quick Ritual, Cloud Sync Account & Storage Status */}
-      <div className="p-3 border-t border-[var(--border-subtle)] space-y-2 pb-safe">
-        {cloudConfigured && (
-          <button
-            type="button"
-            onClick={() => {
-              setMobileOpen(false);
-              if (user) {
-                handleNav('settings');
-              } else {
-                openAuthModal();
-              }
-            }}
-            className="w-full flex items-center justify-between gap-2 px-3 py-2.5 min-h-[42px] rounded-xl text-xs font-medium bg-[var(--bg-card)] border border-[var(--border-subtle)] hover:border-[var(--border-strong)] transition-colors cursor-pointer text-left"
+      {/* Claude-Style Bottom Account Trigger + Upward Frosted Popover Menu */}
+      <div
+        ref={accountWrapRef}
+        className="relative p-3 border-t border-[var(--border-subtle)] pb-safe"
+      >
+        {accountOpen && (
+          <div
+            role="menu"
+            aria-label="Account and display menu"
+            className="absolute left-3 right-3 bottom-[calc(100%+0.45rem)] z-50 rounded-2xl border border-[var(--border-strong)] glass-chrome shadow-2xl p-1.5 space-y-1 animate-modal"
           >
-            <div className="flex items-center gap-2 min-w-0">
-              {syncStatus === 'syncing' ? (
-                <Loader2 className="w-4 h-4 text-[var(--cat-study)] animate-spin shrink-0" />
-              ) : syncStatus === 'offline' || syncStatus === 'error' ? (
-                <CloudOff className="w-4 h-4 text-[var(--amber)] shrink-0" />
-              ) : (
-                <Cloud
-                  className={cn(
-                    'w-4 h-4 shrink-0',
-                    user ? 'text-[var(--positive)]' : 'text-[var(--cat-study)]'
+            {cloudConfigured && (
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setAccountOpen(false);
+                  setMobileOpen(false);
+                  if (user) {
+                    handleNav('settings');
+                  } else {
+                    openAuthModal();
+                  }
+                }}
+                className="w-full flex items-center justify-between gap-2 px-2.5 py-2 min-h-[42px] rounded-xl text-left hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  {syncStatus === 'syncing' ? (
+                    <Loader2 className="w-4 h-4 text-[var(--cat-study)] animate-spin shrink-0" />
+                  ) : syncStatus === 'offline' || syncStatus === 'error' ? (
+                    <CloudOff className="w-4 h-4 text-[var(--amber)] shrink-0" />
+                  ) : (
+                    <Cloud
+                      className={cn(
+                        'w-4 h-4 shrink-0',
+                        user ? 'text-[var(--positive)]' : 'text-[var(--cat-study)]'
+                      )}
+                    />
                   )}
-                />
-              )}
-              <div className="min-w-0">
-                <div className="text-[var(--text-primary)] truncate">
-                  {user ? user.email : 'Sign in to sync'}
+                  <div className="min-w-0">
+                    <div className="text-xs font-semibold text-[var(--text-primary)] truncate">
+                      {user ? user.email : 'Sign in to sync'}
+                    </div>
+                    <div className="text-[10px] text-[var(--text-muted)]">
+                      {user
+                        ? syncStatus === 'syncing'
+                          ? 'Syncing devices…'
+                          : syncStatus === 'offline'
+                            ? 'Offline • cached locally'
+                            : syncStatus === 'error'
+                              ? 'Sync retry needed'
+                              : 'Cloud synced'
+                        : 'Phone + laptop account'}
+                    </div>
+                  </div>
                 </div>
-                <div className="text-[10px] text-[var(--text-muted)]">
-                  {user
-                    ? syncStatus === 'syncing'
-                      ? 'Syncing devices…'
-                      : syncStatus === 'offline'
-                        ? 'Offline • cached locally'
-                        : syncStatus === 'error'
-                          ? 'Sync retry needed'
-                          : 'Cloud synced'
-                    : 'Phone + laptop account'}
-                </div>
-              </div>
-            </div>
-            {user && (
-              <span
-                className={cn(
-                  'w-2 h-2 rounded-full shrink-0',
-                  syncStatus === 'synced'
-                    ? 'bg-[var(--positive)]'
-                    : syncStatus === 'syncing'
-                      ? 'bg-[var(--cat-study)]'
-                      : 'bg-[var(--amber)]'
+                {user && (
+                  <span
+                    className={cn(
+                      'w-2 h-2 rounded-full shrink-0',
+                      syncStatus === 'synced'
+                        ? 'bg-[var(--positive)]'
+                        : syncStatus === 'syncing'
+                          ? 'bg-[var(--cat-study)]'
+                          : 'bg-[var(--amber)]'
+                    )}
+                  />
                 )}
-              />
+              </button>
             )}
-          </button>
+
+            {cloudConfigured && (
+              <div className="h-px bg-[var(--border-subtle)] mx-2 my-1" role="separator" />
+            )}
+
+            <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 min-h-[40px] rounded-xl">
+              <span className="text-xs font-semibold text-[var(--text-secondary)]">
+                Theme
+              </span>
+              <LiquidSwitch
+                checked={isDark}
+                onChange={handleToggleTheme}
+                ariaLabel="Toggle OLED dark theme"
+                onLabel="OLED"
+                offLabel="Light"
+              />
+            </div>
+
+            <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 min-h-[40px] rounded-xl">
+              <span className="text-xs font-semibold text-[var(--text-secondary)]">
+                Reduce Motion
+              </span>
+              <LiquidSwitch
+                checked={motionReduced}
+                onChange={toggleReduceMotion}
+                ariaLabel="Toggle reduce motion"
+                onLabel="On"
+                offLabel="Off"
+              />
+            </div>
+
+            <div className="h-px bg-[var(--border-subtle)] mx-2 my-1" role="separator" />
+
+            {onOpenShutdown && (
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setAccountOpen(false);
+                  setMobileOpen(false);
+                  onOpenShutdown();
+                }}
+                className="w-full flex items-center gap-2.5 px-2.5 py-2 min-h-[40px] rounded-xl text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
+              >
+                <MoonStar className="w-4 h-4 text-[var(--amber)] shrink-0" />
+                <span>Nightly Check-in</span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => handleNav('settings')}
+              className="w-full flex items-center gap-2.5 px-2.5 py-2 min-h-[40px] rounded-xl text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
+            >
+              <Settings className="w-4 h-4 text-[var(--text-muted)] shrink-0" />
+              <span>Settings</span>
+            </button>
+          </div>
         )}
-        {onOpenShutdown && (
-          <button
-            type="button"
-            onClick={() => {
-              setMobileOpen(false);
-              onOpenShutdown();
-            }}
-            className="w-full flex items-center gap-2.5 px-3 py-2.5 min-h-[42px] rounded-xl text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] bg-[var(--bg-card)] border border-[var(--border-subtle)] hover:border-[var(--border-strong)] transition-colors cursor-pointer"
-          >
-            <MoonStar className="w-4 h-4 text-[var(--amber)] shrink-0" />
-            <span className="truncate">Nightly Shutdown</span>
-          </button>
-        )}
+
+        <button
+          type="button"
+          aria-haspopup="menu"
+          aria-expanded={accountOpen}
+          onClick={() => setAccountOpen((prev) => !prev)}
+          className={cn(
+            'w-full flex items-center gap-2.5 px-2.5 py-2 min-h-[50px] rounded-xl border transition-colors cursor-pointer text-left',
+            accountOpen
+              ? 'bg-[var(--bg-card)] border-[var(--border-strong)]'
+              : 'bg-transparent border-transparent hover:bg-[var(--bg-card)] hover:border-[var(--border-subtle)]'
+          )}
+        >
+          <div className="w-8 h-8 rounded-full bg-gradient-to-br from-[#30d158] to-[#32ade6] text-[#041308] text-xs font-extrabold flex items-center justify-center shrink-0">
+            {avatarInitial}
+          </div>
+          <div className="min-w-0 flex-1">
+            <div className="text-[13px] font-bold text-[var(--text-primary)] truncate leading-tight">
+              {displayName}
+            </div>
+            <div className="text-[10px] text-[var(--text-muted)] truncate mt-0.5 flex items-center gap-1.5">
+              {user ? (
+                <>
+                  <span
+                    className={cn(
+                      'w-1.5 h-1.5 rounded-full shrink-0',
+                      syncStatus === 'synced'
+                        ? 'bg-[var(--positive)]'
+                        : syncStatus === 'syncing'
+                          ? 'bg-[var(--cat-study)]'
+                          : 'bg-[var(--amber)]'
+                    )}
+                  />
+                  <span className="truncate">{user.email}</span>
+                </>
+              ) : (
+                <span>
+                  {cloudConfigured ? 'Local • Sign in to sync' : 'Local-first mode'}
+                </span>
+              )}
+            </div>
+          </div>
+          <ChevronsUpDown
+            className={cn(
+              'w-4 h-4 shrink-0 transition-colors',
+              accountOpen ? 'text-[var(--text-primary)]' : 'text-[var(--text-muted)]'
+            )}
+          />
+        </button>
       </div>
     </div>
   );
@@ -339,7 +494,7 @@ export function AppShell({
       </a>
 
       {/* Desktop Sidebar */}
-      <aside className="hidden lg:flex lg:flex-col lg:w-72 lg:fixed lg:inset-y-0 lg:left-0 bg-[var(--bg-sidebar)] border-r border-[var(--border-subtle)] z-30">
+      <aside className="hidden lg:flex lg:flex-col lg:w-68 lg:fixed lg:inset-y-0 lg:left-0 bg-[var(--bg-sidebar)] border-r border-[var(--border-subtle)] z-30">
         {SidebarContent}
       </aside>
 
@@ -362,7 +517,7 @@ export function AppShell({
       )}
 
       {/* Main Content */}
-      <div className="flex-1 flex flex-col min-w-0 lg:pl-72">
+      <div className="flex-1 flex flex-col min-w-0 lg:pl-68">
         {/* Sticky Frosted Glass Top Header */}
         <header className="sticky top-0 z-20 h-16 glass-chrome border-b border-[var(--border-subtle)] px-3 sm:px-6 lg:px-8 flex items-center justify-between gap-2 sm:gap-4">
           <div className="flex items-center gap-2 sm:gap-3 min-w-0">
@@ -375,7 +530,7 @@ export function AppShell({
               <Menu className="w-5 h-5" />
             </button>
             <div className="min-w-0">
-              <h1 className="text-base sm:text-lg font-semibold tracking-tight truncate">
+              <h1 className="text-base sm:text-lg font-bold tracking-tight truncate">
                 <span className="sm:hidden">{activeNav.shortLabel}</span>
                 <span className="hidden sm:inline">{activeNav.label}</span>
               </h1>
@@ -390,20 +545,24 @@ export function AppShell({
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             <div
               className={cn(
-                'hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium border tabular-nums',
+                'hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold border tabular-nums',
                 streakStats.currentStreak > 0
                   ? 'bg-[var(--positive-soft)] text-[var(--positive)] border-[var(--positive-border)]'
                   : 'bg-[var(--bg-card)] text-[var(--text-secondary)] border-[var(--border-subtle)]'
               )}
               title={`Current streak: ${streakStats.currentStreak} day(s). Longest: ${streakStats.longestStreak} day(s).`}
             >
-              <Flame className="w-3.5 h-3.5" />
+              <Flame
+                className={cn(
+                  'w-3.5 h-3.5',
+                  streakStats.currentStreak > 0 && 'streak-flame'
+                )}
+              />
               {streakStats.currentStreak}d streak
             </div>
 
             {onOpenCommandPalette && (
               <>
-                {/* Desktop Command Palette Trigger */}
                 <button
                   type="button"
                   onClick={onOpenCommandPalette}
@@ -417,7 +576,6 @@ export function AppShell({
                     <Command className="w-2.5 h-2.5" />K
                   </kbd>
                 </button>
-                {/* Mobile Command Palette Icon */}
                 <button
                   type="button"
                   onClick={onOpenCommandPalette}
@@ -468,23 +626,23 @@ export function AppShell({
           </div>
         </main>
 
-        {/* Apple Health / Fitbit-style Frosted Mobile Bottom Tab Bar */}
+        {/* Clean 4-Tab Mobile Bottom Bar (hidden on Daily Tracker for max logging space) */}
         {route !== 'tracker' && (
           <nav
             aria-label="Mobile quick navigation"
             className="lg:hidden fixed bottom-0 inset-x-0 z-30 glass-chrome border-t border-[var(--border-subtle)] pb-safe"
           >
-            <div className="grid grid-cols-5 h-16 max-w-lg mx-auto px-1">
+            <div className="grid grid-cols-4 h-16 max-w-md mx-auto px-2">
               {(
                 [
-                  { id: 'dashboard' as NavRoute, label: 'Summary', icon: LayoutDashboard },
-                  { id: 'tracker' as NavRoute, label: 'Log', icon: Calculator },
-                  { id: 'analytics' as NavRoute, label: 'Trends', icon: BarChart3 },
-                  { id: 'reports' as NavRoute, label: 'Reports', icon: CalendarRange },
+                  { id: 'dashboard' as NavRoute, match: ['dashboard'] as NavRoute[], label: 'Summary', icon: LayoutDashboard },
+                  { id: 'tracker' as NavRoute, match: ['tracker'] as NavRoute[], label: 'Log', icon: Calculator },
+                  { id: 'reports' as NavRoute, match: ['reports', 'analytics'] as NavRoute[], label: 'Progress', icon: BarChart3 },
+                  { id: 'settings' as NavRoute, match: ['settings'] as NavRoute[], label: 'Settings', icon: Settings },
                 ] as const
               ).map((tab) => {
                 const TabIcon = tab.icon;
-                const active = route === tab.id;
+                const active = tab.match.includes(route);
                 return (
                   <button
                     key={tab.id}
@@ -492,9 +650,9 @@ export function AppShell({
                     onClick={() => handleNav(tab.id)}
                     aria-current={active ? 'page' : undefined}
                     className={cn(
-                      'flex flex-col items-center justify-center gap-1 rounded-xl text-[10px] font-semibold tracking-tight transition-colors cursor-pointer',
+                      'flex flex-col items-center justify-center gap-1 rounded-xl text-[10px] font-semibold tracking-tight transition-colors cursor-pointer my-1',
                       active
-                        ? 'text-[var(--positive)]'
+                        ? 'text-[var(--positive)] bg-[var(--positive-soft)]'
                         : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
                     )}
                   >
@@ -503,20 +661,6 @@ export function AppShell({
                   </button>
                 );
               })}
-              <button
-                type="button"
-                onClick={() => setMobileOpen(true)}
-                aria-label="More navigation options"
-                className={cn(
-                  'flex flex-col items-center justify-center gap-1 rounded-xl text-[10px] font-semibold tracking-tight transition-colors cursor-pointer',
-                  route === 'history' || route === 'activities' || route === 'settings'
-                    ? 'text-[var(--positive)]'
-                    : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-                )}
-              >
-                <Menu className="w-5 h-5" />
-                <span>More</span>
-              </button>
             </div>
           </nav>
         )}

@@ -44,6 +44,7 @@ import {
   normalizeEnabledModules,
 } from '../lib/defaults';
 import { cn } from '../lib/cn';
+import { isMotionReduced } from '../lib/motion';
 import { Badge } from '../components/ui/Badge';
 import { Button } from '../components/ui/Button';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
@@ -461,8 +462,12 @@ export function DailyTrackerPage() {
         }, 2400);
       }
 
-      // Return to Dashboard automatically after saving/updating
+      // Return to Summary top automatically after saving/updating so rings are visible
       setRoute('dashboard');
+      window.scrollTo({
+        top: 0,
+        behavior: isMotionReduced() ? 'auto' : 'smooth',
+      });
     } finally {
       savingRef.current = false;
       setSaving(false);

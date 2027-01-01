@@ -460,13 +460,13 @@ export function DashboardPage({
     };
   }, [paceBuffer, settings.weeklyTarget, weekReport.totalScore]);
 
-  const handleQuickIncrement = useCallback(
-    async (activityId: string) => {
+  const handleQuickAdjust = useCallback(
+    async (activityId: string, delta: number) => {
       if (incrementingId) return;
       playTapFeedback();
       setIncrementingId(activityId);
       try {
-        await quickIncrementActivity(activityId, 1, todayKey);
+        await quickIncrementActivity(activityId, delta, todayKey);
       } finally {
         setIncrementingId(null);
       }
@@ -525,7 +525,7 @@ export function DashboardPage({
           <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-[var(--text-muted)]">
             {formatFullDate(todayKey)}
           </p>
-          <h2 className="text-2xl sm:text-3xl font-bold tracking-[-0.03em] text-[var(--text-primary)] mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-1">
+          <h2 className="font-display text-2xl sm:text-3xl text-[var(--text-primary)] mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-1">
             <span>{getTimeGreeting()},</span>
             {editingName ? (
               <span className="inline-flex items-center gap-1.5">
@@ -627,7 +627,7 @@ export function DashboardPage({
         <div className="lg:col-span-7 surface-card p-5 sm:p-6 relative overflow-hidden flex flex-col justify-between">
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute -top-24 -left-16 w-80 h-80 rounded-full blur-3xl opacity-20"
+            className="ambient-glow"
             style={{
               background:
                 todayEntry && todayEntry.score < 0
@@ -1303,7 +1303,7 @@ export function DashboardPage({
                 Daily Activity Goals
               </h3>
               <p className="text-xs text-[var(--text-muted)] mt-0.5">
-                One-tap +1 quick log straight from Summary
+                Quick adjust straight from Summary (no popup spam)
               </p>
             </div>
             <Button
@@ -1360,20 +1360,34 @@ export function DashboardPage({
                         />
                       </div>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => void handleQuickIncrement(activity.id)}
-                      disabled={incrementingId === activity.id}
-                      aria-label={`Quick log +1 ${activity.name}`}
-                      className={cn(
-                        'shrink-0 inline-flex items-center justify-center h-9 w-11 rounded-full text-xs font-bold tabular-nums transition-all cursor-pointer disabled:opacity-45 active:scale-95',
-                        pct >= 100
-                          ? 'bg-[var(--positive)] text-black'
-                          : 'bg-[var(--bg-elevated)] text-[var(--text-primary)] hover:bg-[var(--positive)] hover:text-black'
-                      )}
-                    >
-                      +1
-                    </button>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => void handleQuickAdjust(activity.id, -1)}
+                        disabled={incrementingId === activity.id || current <= 0}
+                        aria-label={`Decrease ${activity.name}`}
+                        className="inline-flex items-center justify-center h-9 w-9 rounded-full text-base font-bold bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-all cursor-pointer disabled:opacity-35 active:scale-90"
+                      >
+                        −
+                      </button>
+                      <span className="min-w-[1.5rem] text-center text-xs font-bold tabular-nums text-[var(--text-primary)]">
+                        {current}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => void handleQuickAdjust(activity.id, 1)}
+                        disabled={incrementingId === activity.id}
+                        aria-label={`Increase ${activity.name}`}
+                        className={cn(
+                          'inline-flex items-center justify-center h-9 w-9 rounded-full text-base font-bold transition-all cursor-pointer disabled:opacity-45 active:scale-90',
+                          pct >= 100
+                            ? 'bg-[var(--positive)] text-black'
+                            : 'bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-[var(--text-primary)] hover:bg-[var(--positive)] hover:text-black'
+                        )}
+                      >
+                        +
+                      </button>
+                    </div>
                   </div>
                 );
               })}

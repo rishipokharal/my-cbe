@@ -26,42 +26,92 @@ interface ToastContextValue {
 
 const ToastContext = createContext<ToastContextValue | null>(null);
 
+/**
+ * Single-slot FIFO toast queue: only 1 toast is visible on screen at a time
+ * so notifications never pile up into a tall vertical stack.
+ */
 export function ToastProvider({ children }: { children: React.ReactNode }) {
-  const [toasts, setToasts] = useState<ToastMessage[]>([]);
-  const timersRef = useRef<Map<string, number>>(new Map());
+  const [active, setActive] = useState<ToastMessage | null>(null);
+  const queueRef = useRef<ToastMessage[]>([]);
+  const timerRef = useRef<number | null>(null);
+  const startedAtRef = useRef<number>(0);
 
-  const dismissToast = useCallback((id: string) => {
-    const timer = timersRef.current.get(id);
-    if (timer !== undefined) {
-      window.clearTimeout(timer);
-      timersRef.current.delete(id);
+  const clearTimer = useCallback(() => {
+    if (timerRef.current !== null) {
+      window.clearTimeout(timerRef.current);
+      timerRef.current = null;
     }
-    setToasts((prev) => prev.filter((t) => t.id !== id));
   }, []);
+
+  const advanceQueue = useCallback(() => {
+    clearTimer();
+    const next = queueRef.current.shift() ?? null;
+    if (!next) {
+      setActive(null);
+      return;
+    }
+    startedAtRef.current = Date.now();
+    setActive(next);
+    const hasMore = queueRef.current.length > 0;
+    const duration =
+      next.durationMs ??
+      (next.actionLabel ? 5500 : hasMore ? 1200 : 3200);
+    timerRef.current = window.setTimeout(() => {
+      advanceQueue();
+    }, duration);
+  }, [clearTimer]);
+
+  const dismissToast = useCallback(
+    (id: string) => {
+      setActive((current) => {
+        if (current && current.id === id) {
+          window.setTimeout(() => advanceQueue(), 0);
+          return null;
+        }
+        queueRef.current = queueRef.current.filter((t) => t.id !== id);
+        return current;
+      });
+    },
+    [advanceQueue]
+  );
 
   const pushToast = useCallback(
     (toast: Omit<ToastMessage, 'id'>) => {
       const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-      const duration = toast.durationMs ?? (toast.actionLabel ? 6000 : 3600);
-      setToasts((prev) => [...prev, { ...toast, id }]);
-      const timer = window.setTimeout(() => {
-        timersRef.current.delete(id);
-        setToasts((prev) => prev.filter((t) => t.id !== id));
-      }, duration);
-      timersRef.current.set(id, timer);
+      const msg: ToastMessage = { ...toast, id };
+      if (queueRef.current.length >= 5) {
+        queueRef.current.shift();
+      }
+      queueRef.current.push(msg);
+
+      setActive((current) => {
+        if (!current) {
+          window.setTimeout(() => advanceQueue(), 0);
+          return current;
+        }
+        // Shorten current non-action toast so queued notifications flow briskly
+        if (!current.actionLabel) {
+          const elapsed = Date.now() - startedAtRef.current;
+          const remaining = Math.max(180, 900 - elapsed);
+          clearTimer();
+          timerRef.current = window.setTimeout(() => {
+            advanceQueue();
+          }, remaining);
+        }
+        return current;
+      });
     },
-    []
+    [advanceQueue, clearTimer]
   );
 
   useEffect(() => {
-    const timers = timersRef.current;
     return () => {
-      for (const timer of timers.values()) {
-        window.clearTimeout(timer);
-      }
-      timers.clear();
+      clearTimer();
+      queueRef.current = [];
     };
-  }, []);
+  }, [clearTimer]);
+
+  const toasts = useMemo(() => (active ? [active] : []), [active]);
 
   const value = useMemo<ToastContextValue>(
     () => ({ toasts, pushToast, dismissToast }),

@@ -77,7 +77,8 @@ interface CBEContextValue {
     date: string,
     items: EntryItem[],
     note?: string,
-    meta?: DailyEntryMeta
+    meta?: DailyEntryMeta,
+    options?: { silent?: boolean }
   ) => Promise<DailyEntry>;
   quickIncrementActivity: (
     activityId: string,
@@ -102,7 +103,10 @@ interface CBEContextValue {
     weeklyTarget: number;
     mode: 'replace' | 'merge';
   }) => Promise<void>;
-  updateSettings: (updates: Partial<AppSettings>) => Promise<void>;
+  updateSettings: (
+    updates: Partial<AppSettings>,
+    options?: { silent?: boolean }
+  ) => Promise<void>;
   importData: (payload: {
     entries: DailyEntry[];
     activities?: Activity[];
@@ -707,7 +711,8 @@ export function CBEProvider({ children }: { children: React.ReactNode }) {
       date: string,
       items: EntryItem[],
       note?: string,
-      meta?: DailyEntryMeta
+      meta?: DailyEntryMeta,
+      options?: { silent?: boolean }
     ) => {
       const currentEntries = entriesRef.current;
       const currentActivities = activitiesRef.current;
@@ -772,15 +777,17 @@ export function CBEProvider({ children }: { children: React.ReactNode }) {
         score >= currentSettings.dailyMinTarget &&
         (!existing || existing.score < currentSettings.dailyMinTarget);
 
-      pushToast({
-        title: crossedGoal
-          ? 'Daily target achieved!'
-          : existing
-            ? 'Daily entry updated'
-            : 'Daily entry saved',
-        description: `${date} • CBE Score: ${score >= 0 ? `+${score}` : score}`,
-        variant: 'success',
-      });
+      if (!options?.silent) {
+        pushToast({
+          title: crossedGoal
+            ? 'Daily target achieved!'
+            : existing
+              ? 'Daily entry updated'
+              : 'Daily entry saved',
+          description: `${date} • CBE Score: ${score >= 0 ? `+${score}` : score}`,
+          variant: 'success',
+        });
+      }
 
       return entry;
     },
@@ -825,7 +832,9 @@ export function CBEProvider({ children }: { children: React.ReactNode }) {
         return existing ?? null;
       }
 
-      return saveDailyEntry(targetDate, items, existing?.note);
+      return saveDailyEntry(targetDate, items, existing?.note, undefined, {
+        silent: true,
+      });
     },
     [saveDailyEntry]
   );
@@ -1122,7 +1131,10 @@ export function CBEProvider({ children }: { children: React.ReactNode }) {
   );
 
   const updateSettings = useCallback(
-    async (updates: Partial<AppSettings>) => {
+    async (
+      updates: Partial<AppSettings>,
+      options?: { silent?: boolean }
+    ) => {
       const currentSettings = settingsRef.current;
       const next: AppSettings = {
         ...currentSettings,
@@ -1150,10 +1162,12 @@ export function CBEProvider({ children }: { children: React.ReactNode }) {
       setLastUpdated(updatedAt);
       warnIfMirrorQuota(mirror.quotaExceeded);
       runCloudWrite((uid) => pushSettingsToCloud(uid, next));
-      pushToast({
-        title: 'Settings saved',
-        variant: 'success',
-      });
+      if (!options?.silent) {
+        pushToast({
+          title: 'Settings saved',
+          variant: 'success',
+        });
+      }
     },
     [pushToast, runCloudWrite, warnIfMirrorQuota]
   );
