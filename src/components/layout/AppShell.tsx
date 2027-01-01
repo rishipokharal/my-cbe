@@ -5,7 +5,6 @@ import {
   ChevronsUpDown,
   Cloud,
   CloudOff,
-  Command,
   Flame,
   History,
   LayoutDashboard,
@@ -13,10 +12,8 @@ import {
   Menu,
   MoonStar,
   Plus,
-  Search,
   Settings,
   SlidersHorizontal,
-  Timer,
   X,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
@@ -96,8 +93,6 @@ interface AppShellProps {
 
 export function AppShell({
   children,
-  onOpenCommandPalette,
-  onOpenFocusTimer,
   onOpenShutdown,
 }: AppShellProps) {
   const {
@@ -285,16 +280,6 @@ export function AppShell({
                 )}
               />
               <span className="truncate flex-1">{item.label}</span>
-              <span
-                className={cn(
-                  'hidden lg:inline-flex items-center justify-center text-[10px] font-medium rounded px-1.5 py-0.5 tabular-nums border',
-                  active
-                    ? 'bg-[var(--bg-card)]/60 border-[var(--positive-border)] text-[var(--positive)]'
-                    : 'bg-[var(--bg-card)] border-[var(--border-subtle)] text-[var(--text-muted)]'
-                )}
-              >
-                {item.shortcut}
-              </span>
             </button>
           );
         })}
@@ -530,22 +515,20 @@ export function AppShell({
               <Menu className="w-5 h-5" />
             </button>
             <div className="min-w-0">
-              <h1 className="text-base sm:text-lg font-bold tracking-tight truncate">
+              <div className="kicker truncate hidden sm:block">
+                {formatFullDate(todayKey)}
+              </div>
+              <div className="text-[15px] font-bold tracking-tight truncate text-[var(--text-primary)] leading-tight">
                 <span className="sm:hidden">{activeNav.shortLabel}</span>
                 <span className="hidden sm:inline">{activeNav.label}</span>
-              </h1>
-              <p className="hidden sm:block text-xs text-[var(--text-muted)] truncate">
-                {route === 'dashboard'
-                  ? formatFullDate(todayKey)
-                  : activeNav.subtitle}
-              </p>
+              </div>
             </div>
           </div>
 
-          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          <div className="flex items-center gap-2 shrink-0">
             <div
               className={cn(
-                'hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold border tabular-nums',
+                'hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold border tabular-nums',
                 streakStats.currentStreak > 0
                   ? 'bg-[var(--positive-soft)] text-[var(--positive)] border-[var(--positive-border)]'
                   : 'bg-[var(--bg-card)] text-[var(--text-secondary)] border-[var(--border-subtle)]'
@@ -561,49 +544,10 @@ export function AppShell({
               {streakStats.currentStreak}d streak
             </div>
 
-            {onOpenCommandPalette && (
-              <>
-                <button
-                  type="button"
-                  onClick={onOpenCommandPalette}
-                  aria-label="Open command palette"
-                  title="Command Palette (Ctrl/Cmd + K)"
-                  className="hidden sm:inline-flex items-center gap-2 h-9 px-2.5 rounded-xl bg-[var(--bg-card)] border border-[var(--border-subtle)] hover:border-[var(--border-strong)] text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
-                >
-                  <Search className="w-3.5 h-3.5" />
-                  <span className="hidden lg:inline">Commands</span>
-                  <kbd className="inline-flex items-center gap-0.5 text-[10px] font-medium px-1.5 py-0.5 rounded bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-[var(--text-muted)]">
-                    <Command className="w-2.5 h-2.5" />K
-                  </kbd>
-                </button>
-                <button
-                  type="button"
-                  onClick={onOpenCommandPalette}
-                  aria-label="Open command palette"
-                  className="sm:hidden w-10 h-10 flex items-center justify-center rounded-xl text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] border border-[var(--border-subtle)] transition-colors cursor-pointer"
-                >
-                  <Search className="w-4 h-4" />
-                </button>
-              </>
-            )}
-
-            {onOpenFocusTimer && (
-              <button
-                type="button"
-                onClick={onOpenFocusTimer}
-                aria-label="Open focus timer"
-                title="Focus Timer"
-                className="w-10 h-10 sm:w-9 sm:h-9 flex items-center justify-center rounded-xl text-[var(--text-secondary)] hover:text-[var(--text-primary)] bg-[var(--bg-card)] border border-[var(--border-subtle)] hover:border-[var(--border-strong)] transition-colors cursor-pointer"
-              >
-                <Timer className="w-4 h-4" />
-              </button>
-            )}
-
             <Button
               variant="positive"
               size="sm"
               onClick={() => openTrackerForDate(todayKey)}
-              className="px-2.5 sm:px-3"
             >
               <Plus className="w-3.5 h-3.5" />
               <span className="sm:hidden">Log</span>

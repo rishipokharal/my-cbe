@@ -1,42 +1,25 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import {
-  Activity,
-  BarChart3,
-  Layers,
-  PencilLine,
-  Plus,
-  Sparkles,
-  TrendingDown,
-  TrendingUp,
-  Trophy,
-} from 'lucide-react';
-import {
-  Area,
-  AreaChart,
-  Bar,
-  BarChart,
-  CartesianGrid,
-  Cell,
-  Legend,
-  ReferenceLine,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from 'recharts';
+import { BarChart3, Plus } from 'lucide-react';
 import { useCBE } from '../context/CBEContext';
 import {
   buildAnalyticsSeries,
   calculateActivityCorrelations,
   calculateDomainBalance,
+  calculateEfficiencyPercent,
 } from '../lib/calculations';
 import {
-  formatFullDate,
+  buildSmoothBezierPath,
+  computeTooltipLeftStyle,
+  type CurvePoint,
+} from '../lib/charts';
+import {
   formatShortDate,
   getWeekBounds,
+  parseDateKey,
   shiftDateKey,
   shiftWeekStart,
 } from '../lib/dates';
+import { isMotionReduced } from '../lib/motion';
 import { cn } from '../lib/cn';
 import { Badge } from '../components/ui/Badge';
 import { Button } from '../components/ui/Button';
@@ -44,33 +27,46 @@ import { EmptyState } from '../components/ui/EmptyState';
 
 type RangeDays = 7 | 30 | 90;
 
-const WEEKDAY_LABELS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-const DAY_TAG_BADGE: Record<
-  'rest' | 'exam' | 'sick',
-  { label: string; variant: 'neutral' | 'amber' | 'negative' }
-> = {
-  rest: { label: 'Rest', variant: 'neutral' },
-  exam: { label: 'Exam', variant: 'amber' },
-  sick: { label: 'Sick', variant: 'negative' },
-};
+const WEEKDAY_NAMES = [
+  'Sunday',
+  'Monday',
+  'Tuesday',
+  'Wednesday',
+  'Thursday',
+  'Friday',
+  'Saturday',
+];
 
 function formatSigned(n: number) {
   return n > 0 ? `+${n}` : String(n);
 }
 
-function formatShortMonth(label: string) {
-  return label.split(' ')[0]?.slice(0, 3) ?? label;
-}
+const DOMAIN_COLOR: Record<string, string> = {
+  study: '#32ade6',
+  content: '#ff9f0a',
+  chess: '#30b0c7',
+  discipline: '#30d158',
+  distraction: '#ff453a',
+  custom: '#bf5af2',
+};
 
 export function AnalyticsPage() {
-  const { entries, entriesMap, settings, streakStats, todayKey, openTrackerForDate } =
+  const { entries, settings, streakStats, todayKey, openTrackerForDate } =
     useCBE();
   const [rangeDays, setRangeDays] = useState<RangeDays>(30);
-  const [selectedDate, setSelectedDate] = useState<string>(todayKey);
 
   const analytics = useMemo(
     () => buildAnalyticsSeries(entries, rangeDays, todayKey),
     [entries, rangeDays, todayKey]
+  );
+
+  const efficiencyPct = useMemo(
+    () =>
+      calculateEfficiencyPercent(
+        analytics.totalPositive,
+        analytics.totalNegative
+      ),
+    [analytics.totalPositive, analytics.totalNegative]
   );
 
   const domainBalance = useMemo(
@@ -83,68 +79,69 @@ export function AnalyticsPage() {
     [entries]
   );
 
-  // True Mon–Sun × 12-week Calendar Heatmap (7 rows × 12 week columns)
-  const heatmapWeeks = useMemo(() => {
+  // Real last 8 weeks (oldest -> current week)
+  const weekly8Data = useMemo(() => {
     const currentWeekStart = getWeekBounds(todayKey).weekStart;
-    return Array.from({ length: 12 }, (_, colIdx) => {
-      const weekStart = shiftWeekStart(currentWeekStart, colIdx - 11);
-      const days = Array.from({ length: 7 }, (_, rowIdx) => {
-        const date = shiftDateKey(weekStart, rowIdx);
-        const isFuture = date > todayKey;
-        const entry = isFuture ? null : (entriesMap.get(date) ?? null);
-        return { date, entry, isFuture };
-      });
+    return Array.from({ length: 8 }, (_, idx) => {
+      const offset = idx - 7;
+      const ws = shiftWeekStart(currentWeekStart, offset);
+      const we = shiftDateKey(ws, 6);
+      const wkEntries = entries.filter((e) => e.date >= ws && e.date <= we);
+      const score = wkEntries.reduce((s, e) => s + e.score, 0);
       return {
-        weekStart,
-        label: formatShortDate(weekStart),
-        days,
+        lbl: offset === 0 ? 'Now' : `W${idx + 1}`,
+        range: `${formatShortDate(ws)} – ${formatShortDate(we)}`,
+        score,
+        days: wkEntries.length,
+        current: offset === 0,
       };
     });
-  }, [entriesMap, todayKey]);
+  }, [entries, todayKey]);
 
-  const activeSelectedDate =
-    selectedDate <= todayKey ? selectedDate : todayKey;
-  const selectedEntry = entriesMap.get(activeSelectedDate) ?? null;
-  const selectedTag =
-    selectedEntry?.dayTag && selectedEntry.dayTag !== 'normal'
-      ? DAY_TAG_BADGE[selectedEntry.dayTag]
-      : null;
+  const wkTarget = settings.weeklyTarget;
+  const wkGoalHits = weekly8Data.filter((w) => w.score >= wkTarget).length;
 
-  const monthlyChartData = useMemo(
-    () =>
-      analytics.monthlySeries.map((m) => ({
-        ...m,
-        shortLabel: formatShortMonth(m.label),
-      })),
-    [analytics.monthlySeries]
-  );
-
-  const heatmapColor = (score: number | null) => {
-    if (score === null) return 'var(--bg-elevated)';
-    if (score <= -5) return '#dc2626';
-    if (score < 0) return 'rgba(239, 68, 68, 0.55)';
-    if (score === 0) return 'rgba(161, 161, 170, 0.35)';
-    if (score < settings.dailyMinTarget * 0.6) return 'rgba(34, 197, 94, 0.28)';
-    if (score < settings.dailyMinTarget) return 'rgba(34, 197, 94, 0.5)';
-    if (score < settings.dailyMinTarget * 1.6) return 'rgba(34, 197, 94, 0.78)';
-    return '#22c55e';
-  };
-
-  const heatmapScrollRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    const el = heatmapScrollRef.current;
-    if (el) {
-      el.scrollLeft = el.scrollWidth;
+  // Real Strongest & Watch-Out weekday averages
+  const weekdayInsights = useMemo(() => {
+    const buckets = Array.from({ length: 7 }, () => ({ sum: 0, count: 0 }));
+    for (const e of entries) {
+      if (e.dayTag && e.dayTag !== 'normal') continue;
+      const d = parseDateKey(e.date).getDay();
+      buckets[d].sum += e.score;
+      buckets[d].count += 1;
     }
-  }, [entries.length]);
+    const ranked = buckets
+      .map((b, idx) => ({
+        name: WEEKDAY_NAMES[idx],
+        avg: b.count > 0 ? b.sum / b.count : null,
+        count: b.count,
+      }))
+      .filter((x): x is { name: string; avg: number; count: number } => x.avg !== null)
+      .sort((a, b) => b.avg - a.avg);
+    return {
+      strongest: ranked[0] ?? null,
+      weakest: ranked.length > 1 ? ranked[ranked.length - 1] : null,
+    };
+  }, [entries]);
+
+  // Smooth curve series built from real daily entries in range
+  const curveValues = useMemo(() => {
+    const sorted = [...analytics.rangeEntries].sort((a, b) =>
+      a.date.localeCompare(b.date)
+    );
+    return sorted.map((e) => ({
+      value: e.score,
+      label: formatShortDate(e.date),
+      date: e.date,
+    }));
+  }, [analytics.rangeEntries]);
 
   if (entries.length === 0) {
     return (
       <EmptyState
         icon={<BarChart3 className="w-5 h-5" />}
         title="No analytics data yet"
-        description="Analytics charts, comparisons, activity contributions, and your consistency heatmap populate strictly from real saved daily records."
+        description="Your trend curve, last 8 weeks, domain balance, and activity impact populate strictly from real saved daily records."
         action={
           <Button
             variant="positive"
@@ -160,835 +157,688 @@ export function AnalyticsPage() {
 
   return (
     <div className="space-y-5">
-      {/* Range Selector */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <h2 className="text-sm font-semibold">Performance Window</h2>
-          <p className="text-xs text-[var(--text-muted)] mt-0.5">
-            {analytics.daysLogged} logged days in the last {rangeDays} days • Real saved data only
-          </p>
-        </div>
-        <div className="inline-flex rounded-xl bg-[var(--bg-card)] border border-[var(--border-subtle)] p-1 self-start">
-          {([7, 30, 90] as RangeDays[]).map((d) => (
+      {/* Range pills */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-xs text-[var(--text-muted)]">
+          {analytics.daysLogged} logged days in the last {rangeDays} days · Real saved data
+        </p>
+        <div className="flex flex-wrap gap-1.5" role="group" aria-label="Trends time range">
+          {([7, 30, 90] as RangeDays[]).map((r) => (
             <button
-              key={d}
+              key={r}
               type="button"
-              onClick={() => setRangeDays(d)}
+              aria-pressed={rangeDays === r}
+              onClick={() => setRangeDays(r)}
               className={cn(
-                'px-3.5 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer tabular-nums',
-                rangeDays === d
-                  ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)] shadow-sm'
-                  : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                'min-h-[36px] px-3.5 rounded-full text-xs font-bold border transition-all cursor-pointer tabular-nums',
+                rangeDays === r
+                  ? 'bg-[#30d158] text-[#041308] border-[#30d158]'
+                  : 'bg-[var(--bg-card)] text-[var(--text-secondary)] border-[var(--border-strong)] hover:text-[var(--text-primary)]'
               )}
             >
-              {d} Days
+              {r}d
             </button>
           ))}
         </div>
       </div>
 
-      {/* KPI Summary Strip — paired 2 / 3 / 6 grid (no orphan card) */}
-      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 xl:grid-cols-6 gap-3">
-        <div className="surface-card p-3.5 sm:p-4">
-          <div className="text-xs text-[var(--text-muted)]">Period Total</div>
+      {/* 3 clean KPI cards matching sample-ui.html */}
+      <section className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <article className="surface-card p-5">
+          <div className="kicker">Average CBE</div>
           <div
             className={cn(
-              'text-2xl font-bold tabular-nums mt-1',
-              analytics.totalScore > 0
+              'font-display text-4xl tabular-nums mt-1.5',
+              analytics.averageScore >= 0
                 ? 'text-[var(--positive)]'
-                : analytics.totalScore < 0
-                  ? 'text-[var(--negative)]'
-                  : ''
+                : 'text-[var(--negative)]'
             )}
           >
-            {formatSigned(analytics.totalScore)}
+            {analytics.daysLogged > 0
+              ? formatSigned(analytics.averageScore)
+              : '—'}
           </div>
-          <div className="text-[11px] text-[var(--text-muted)] mt-1 tabular-nums">
-            +{analytics.totalPositive} / {analytics.totalNegative}
+          <p className="text-xs text-[var(--text-muted)] mt-1">
+            Per active day ({rangeDays}d window)
+          </p>
+        </article>
+        <article className="surface-card p-5">
+          <div className="kicker">Efficiency</div>
+          <div className="font-display text-4xl tabular-nums text-[var(--cat-study)] mt-1.5">
+            {efficiencyPct !== null ? `${efficiencyPct}%` : '—'}
           </div>
-        </div>
-        <div className="surface-card p-3.5 sm:p-4">
-          <div className="text-xs text-[var(--text-muted)]">Daily Average</div>
-          <div className="text-2xl font-bold tabular-nums mt-1">
-            {analytics.daysLogged > 0 ? analytics.averageScore : '—'}
-          </div>
-          <div className="text-[11px] text-[var(--text-muted)] mt-1">
-            Across {analytics.daysLogged} logged days
-          </div>
-        </div>
-        <div className="surface-card p-3.5 sm:p-4">
-          <div className="flex items-center gap-1.5 text-xs text-[var(--positive)]">
-            <Activity className="w-3.5 h-3.5" />
-            Consistency
-          </div>
-          <div className="text-2xl font-bold tabular-nums mt-1">
+          <p className="text-xs text-[var(--text-muted)] mt-1">
+            Wins vs. total point volume
+          </p>
+        </article>
+        <article className="surface-card p-5">
+          <div className="kicker">Consistency Score</div>
+          <div className="font-display text-4xl tabular-nums text-[var(--cat-chess)] mt-1.5">
             {Math.round(streakStats.consistencyScore)}%
           </div>
-          <div className="text-[11px] text-[var(--text-muted)] mt-1 tabular-nums">
-            Loop score
-            {streakStats.frozenDaysCount > 0
-              ? ` • ${streakStats.frozenDaysCount} frozen`
-              : ''}
-          </div>
-        </div>
-        <div className="surface-card p-3.5 sm:p-4">
-          <div className="text-xs text-[var(--text-muted)]">Vs Prior {rangeDays}d</div>
-          <div
-            className={cn(
-              'text-2xl font-bold tabular-nums mt-1',
-              analytics.improvementPercent !== null
-                ? analytics.improvementPercent > 0
-                  ? 'text-[var(--positive)]'
-                  : analytics.improvementPercent < 0
-                    ? 'text-[var(--negative)]'
-                    : ''
-                : ''
-            )}
-          >
-            {analytics.prevLogged === 0
-              ? '—'
-              : analytics.improvementPercent !== null
-                ? `${analytics.improvementPercent > 0 ? '+' : ''}${analytics.improvementPercent}%`
-                : formatSigned(analytics.totalScore - analytics.prevTotal)}
-          </div>
-          <div className="text-[11px] text-[var(--text-muted)] mt-1">
-            {analytics.prevLogged === 0
-              ? 'No prior window data'
-              : `Prev: ${formatSigned(analytics.prevTotal)}`}
-          </div>
-        </div>
-        <button
-          type="button"
-          onClick={() =>
-            analytics.bestDay && openTrackerForDate(analytics.bestDay.date)
-          }
-          className="surface-card surface-card-interactive p-3.5 sm:p-4 text-left cursor-pointer"
-        >
-          <div className="flex items-center gap-1.5 text-xs text-[var(--positive)]">
-            <Trophy className="w-3.5 h-3.5" />
-            Best Day
-          </div>
-          <div className="text-2xl font-bold tabular-nums text-[var(--positive)] mt-1">
-            {analytics.bestDay ? formatSigned(analytics.bestDay.score) : '—'}
-          </div>
-          <div className="text-[11px] text-[var(--text-muted)] mt-1">
-            {analytics.bestDay ? formatShortDate(analytics.bestDay.date) : '—'}
-          </div>
-        </button>
-        <button
-          type="button"
-          onClick={() =>
-            analytics.worstDay && openTrackerForDate(analytics.worstDay.date)
-          }
-          className="surface-card surface-card-interactive p-3.5 sm:p-4 text-left cursor-pointer"
-        >
-          <div className="flex items-center gap-1.5 text-xs text-[var(--negative)]">
-            <TrendingDown className="w-3.5 h-3.5" />
-            Worst Day
-          </div>
-          <div className="text-2xl font-bold tabular-nums text-[var(--negative)] mt-1">
-            {analytics.worstDay ? formatSigned(analytics.worstDay.score) : '—'}
-          </div>
-          <div className="text-[11px] text-[var(--text-muted)] mt-1">
-            {analytics.worstDay ? formatShortDate(analytics.worstDay.date) : '—'}
-          </div>
-        </button>
-      </div>
+          <p className="text-xs text-[var(--text-muted)] mt-1">
+            Smoothed streak momentum
+          </p>
+        </article>
+      </section>
 
-      {/* Daily Score History (Area/Line Chart) */}
-      <div className="surface-card p-5">
-        <div className="flex items-center justify-between gap-2 mb-4">
+      {/* Net Score Trend (Smooth Gradient Area Chart + Magnetic Crosshair) */}
+      <section className="surface-card p-5 sm:p-6">
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
           <div>
-            <h3 className="text-sm font-semibold">Daily CBE Score History</h3>
+            <h2 className="font-display text-xl text-[var(--text-primary)]">
+              Net Score Trend
+            </h2>
             <p className="text-xs text-[var(--text-muted)] mt-0.5">
-              Last {rangeDays} calendar days • Green dashed line = daily minimum ({settings.dailyMinTarget} pts)
+              Scrub across the curve to inspect exact daily scores (last {rangeDays} days).
             </p>
           </div>
-        </div>
-        <div
-          className="h-68 w-full"
-          role="img"
-          aria-label={`Daily CBE score area chart for the last ${rangeDays} days`}
-        >
-          <ResponsiveContainer width="100%" height="100%" debounce={100}>
-            <AreaChart
-              data={analytics.dailySeries}
-              margin={{ top: 10, right: 12, left: -16, bottom: 0 }}
-            >
-              <defs>
-                <linearGradient id="cbeScoreGrad" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="#22c55e" stopOpacity={0.32} />
-                  <stop offset="95%" stopColor="#22c55e" stopOpacity={0} />
-                </linearGradient>
-              </defs>
-              <CartesianGrid
-                stroke="var(--chart-grid)"
-                strokeDasharray="3 3"
-                vertical={false}
-              />
-              <XAxis
-                dataKey="label"
-                axisLine={false}
-                tickLine={false}
-                tick={{ fill: 'var(--text-muted)', fontSize: 11 }}
-                minTickGap={22}
-              />
-              <YAxis
-                axisLine={false}
-                tickLine={false}
-                tick={{ fill: 'var(--text-muted)', fontSize: 11 }}
-              />
-              <Tooltip
-                content={({ active, payload }) => {
-                  if (!active || !payload?.length) return null;
-                  const d = payload[0].payload as (typeof analytics.dailySeries)[number];
-                  return (
-                    <div className="rounded-xl border border-[var(--border-strong)] bg-[var(--tooltip-bg)] px-3 py-2 text-xs shadow-xl">
-                      <div className="font-semibold">
-                        {formatShortDate(d.date)}
-                      </div>
-                      {d.hasEntry ? (
-                        <div className="mt-1 space-y-0.5 tabular-nums">
-                          <div>
-                            Score:{' '}
-                            <span
-                              className={
-                                d.score >= 0
-                                  ? 'text-[var(--positive)] font-semibold'
-                                  : 'text-[var(--negative)] font-semibold'
-                              }
-                            >
-                              {formatSigned(d.score)}
-                            </span>
-                          </div>
-                          <div className="text-[var(--positive)]">
-                            Positive: +{d.positiveTotal}
-                          </div>
-                          <div className="text-[var(--negative)]">
-                            Negative: {d.negativeTotal}
-                          </div>
-                        </div>
-                      ) : (
-                        <div className="mt-1 text-[var(--text-muted)]">
-                          Not logged
-                        </div>
-                      )}
-                    </div>
-                  );
-                }}
-              />
-              <ReferenceLine y={0} stroke="var(--border-strong)" />
-              <ReferenceLine
-                y={settings.dailyMinTarget}
-                stroke="#22c55e"
-                strokeDasharray="4 4"
-                strokeOpacity={0.5}
-              />
-              <Area
-                type="monotone"
-                dataKey="score"
-                stroke="#22c55e"
-                strokeWidth={2}
-                fill="url(#cbeScoreGrad)"
-                activeDot={{ r: 5, fill: '#22c55e' }}
-              />
-            </AreaChart>
-          </ResponsiveContainer>
-        </div>
-      </div>
-
-      {/* Weekly + Monthly Performance */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-        <div className="surface-card p-5">
-          <h3 className="text-sm font-semibold">Weekly CBE Score</h3>
-          <p className="text-xs text-[var(--text-muted)] mt-0.5 mb-4">
-            Total score per week (Mon–Sun)
-          </p>
-          <div
-            className="h-60 w-full"
-            role="img"
-            aria-label="Weekly CBE score bar chart"
-          >
-            <ResponsiveContainer width="100%" height="100%" debounce={100}>
-              <BarChart
-                data={analytics.weeklySeries}
-                margin={{ top: 8, right: 8, left: -18, bottom: 0 }}
-              >
-                <CartesianGrid
-                  stroke="var(--chart-grid)"
-                  strokeDasharray="3 3"
-                  vertical={false}
-                />
-                <XAxis
-                  dataKey="label"
-                  axisLine={false}
-                  tickLine={false}
-                  tick={{ fill: 'var(--text-muted)', fontSize: 11 }}
-                />
-                <YAxis
-                  axisLine={false}
-                  tickLine={false}
-                  tick={{ fill: 'var(--text-muted)', fontSize: 11 }}
-                />
-                <Tooltip
-                  cursor={{ fill: 'rgba(255,255,255,0.04)' }}
-                  content={({ active, payload }) => {
-                    if (!active || !payload?.length) return null;
-                    const w = payload[0].payload as (typeof analytics.weeklySeries)[number];
-                    return (
-                      <div className="rounded-xl border border-[var(--border-strong)] bg-[var(--tooltip-bg)] px-3 py-2 text-xs shadow-xl">
-                        <div className="font-semibold">{w.rangeLabel}</div>
-                        <div className="mt-1 tabular-nums space-y-0.5">
-                          <div>Total: {formatSigned(w.score)}</div>
-                          <div className="text-[var(--text-muted)]">
-                            {w.daysLogged}/7 days • Avg {w.average}
-                          </div>
-                        </div>
-                      </div>
-                    );
-                  }}
-                />
-                <ReferenceLine y={0} stroke="var(--border-strong)" />
-                <Bar dataKey="score" radius={[6, 6, 3, 3]} maxBarSize={36}>
-                  {analytics.weeklySeries.map((w) => (
-                    <Cell
-                      key={w.weekStart}
-                      fill={
-                        w.daysLogged === 0
-                          ? 'rgba(161,161,170,0.14)'
-                          : w.score < 0
-                            ? '#ef4444'
-                            : '#22c55e'
-                      }
-                    />
-                  ))}
-                </Bar>
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-        </div>
-
-        <div className="surface-card p-5">
-          <h3 className="text-sm font-semibold">Monthly Performance</h3>
-          <p className="text-xs text-[var(--text-muted)] mt-0.5 mb-4">
-            Total score across the last 6 months
-          </p>
-          <div
-            className="h-60 w-full"
-            role="img"
-            aria-label="Monthly performance bar chart for the last 6 months"
-          >
-            <ResponsiveContainer width="100%" height="100%" debounce={100}>
-              <BarChart
-                data={monthlyChartData}
-                margin={{ top: 8, right: 8, left: -18, bottom: 0 }}
-              >
-                <CartesianGrid
-                  stroke="var(--chart-grid)"
-                  strokeDasharray="3 3"
-                  vertical={false}
-                />
-                <XAxis
-                  dataKey="shortLabel"
-                  interval={0}
-                  axisLine={false}
-                  tickLine={false}
-                  tick={{ fill: 'var(--text-muted)', fontSize: 11 }}
-                />
-                <YAxis
-                  axisLine={false}
-                  tickLine={false}
-                  tick={{ fill: 'var(--text-muted)', fontSize: 11 }}
-                />
-                <Tooltip
-                  cursor={{ fill: 'rgba(255,255,255,0.04)' }}
-                  content={({ active, payload }) => {
-                    if (!active || !payload?.length) return null;
-                    const m = payload[0].payload as (typeof monthlyChartData)[number];
-                    return (
-                      <div className="rounded-xl border border-[var(--border-strong)] bg-[var(--tooltip-bg)] px-3 py-2 text-xs shadow-xl">
-                        <div className="font-semibold">{m.label}</div>
-                        <div className="mt-1 tabular-nums space-y-0.5">
-                          <div>Total: {formatSigned(m.score)}</div>
-                          <div className="text-[var(--text-muted)]">
-                            {m.daysLogged} days • Avg {m.average}
-                          </div>
-                        </div>
-                      </div>
-                    );
-                  }}
-                />
-                <ReferenceLine y={0} stroke="var(--border-strong)" />
-                <Bar dataKey="score" radius={[6, 6, 3, 3]} maxBarSize={42}>
-                  {monthlyChartData.map((m) => (
-                    <Cell
-                      key={m.monthKey}
-                      fill={
-                        m.daysLogged === 0
-                          ? 'rgba(161,161,170,0.14)'
-                          : m.score < 0
-                            ? '#ef4444'
-                            : '#34d399'
-                      }
-                    />
-                  ))}
-                </Bar>
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-        </div>
-      </div>
-
-      {/* Positive vs Negative Comparison */}
-      <div className="surface-card p-5">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 mb-4">
-          <div>
-            <h3 className="text-sm font-semibold">
-              Positive vs Negative Points
-            </h3>
-            <p className="text-xs text-[var(--text-muted)] mt-0.5">
-              Stacked comparison of earned output against distractions &amp; penalties
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <Badge variant="positive">
-              <TrendingUp className="w-3 h-3" />+{analytics.totalPositive}
-            </Badge>
-            <Badge variant="negative">
-              <TrendingDown className="w-3 h-3" />
-              {analytics.totalNegative}
+          <div className="flex items-center gap-2">
+            <Badge variant="neutral">
+              Dashed = Target ({formatSigned(settings.dailyMinTarget)})
             </Badge>
           </div>
         </div>
-        <div
-          className="h-60 w-full"
-          role="img"
-          aria-label="Positive versus negative points stacked bar chart"
-        >
-          <ResponsiveContainer width="100%" height="100%" debounce={100}>
-            <BarChart
-              data={analytics.dailySeries}
-              margin={{ top: 8, right: 8, left: -18, bottom: 0 }}
-            >
-              <CartesianGrid
-                stroke="var(--chart-grid)"
-                strokeDasharray="3 3"
-                vertical={false}
-              />
-              <XAxis
-                dataKey="label"
-                axisLine={false}
-                tickLine={false}
-                tick={{ fill: 'var(--text-muted)', fontSize: 11 }}
-                minTickGap={22}
-              />
-              <YAxis
-                axisLine={false}
-                tickLine={false}
-                tick={{ fill: 'var(--text-muted)', fontSize: 11 }}
-              />
-              <Tooltip
-                cursor={{ fill: 'rgba(255,255,255,0.04)' }}
-                contentStyle={{
-                  backgroundColor: 'var(--tooltip-bg)',
-                  borderColor: 'var(--border-strong)',
-                  borderRadius: '12px',
-                  fontSize: '12px',
-                }}
-              />
-              <Legend wrapperStyle={{ fontSize: '12px' }} />
-              <Bar
-                dataKey="positiveTotal"
-                name="Positive Points"
-                stackId="pn"
-                fill="#22c55e"
-                maxBarSize={20}
-                radius={[0, 0, 0, 0]}
-              />
-              <Bar
-                dataKey="negativeMagnitude"
-                name="Negative Penalties (abs)"
-                stackId="pn"
-                fill="#ef4444"
-                maxBarSize={20}
-                radius={[4, 4, 0, 0]}
-              />
-            </BarChart>
-          </ResponsiveContainer>
-        </div>
-      </div>
-
-      {/* Domain Balance + Activity Impact Correlations */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        <div className="lg:col-span-6 surface-card p-5">
-          <div className="flex items-center gap-2 mb-1">
-            <Layers className="w-4 h-4 text-[var(--positive)]" />
-            <h3 className="text-sm font-semibold">Domain Balance</h3>
-          </div>
-          <p className="text-xs text-[var(--text-muted)] mb-4">
-            Point split across life domains in the last {rangeDays} days
+        {curveValues.length < 2 ? (
+          <p className="text-sm text-[var(--text-muted)] py-10 text-center">
+            Log at least 2 days in this window to draw your trend curve.
           </p>
-          {domainBalance.length === 0 ? (
-            <p className="text-xs text-[var(--text-muted)] py-8 text-center">
-              No domain points logged in this window.
+        ) : (
+          <SmoothTrendChart
+            key={`trend-${rangeDays}-${curveValues.length}`}
+            values={curveValues}
+            dailyTarget={settings.dailyMinTarget}
+            onSelectDate={openTrackerForDate}
+          />
+        )}
+      </section>
+
+      {/* Weekly Progress (Last 8 Weeks Capsule Bars + 3 live insights) */}
+      <section className="surface-card p-5 sm:p-6">
+        <div className="flex flex-wrap items-start justify-between gap-3 mb-3">
+          <div>
+            <h2 className="font-display text-xl text-[var(--text-primary)]">
+              Weekly Progress (Last 8 Weeks)
+            </h2>
+            <p className="text-xs text-[var(--text-muted)] mt-0.5">
+              Green bars hit your weekly target ({formatSigned(wkTarget)} pts).
             </p>
-          ) : (
-            <div className="space-y-3">
-              {domainBalance.map((d) => {
-                const absNet = Math.abs(d.net);
-                const maxShare = Math.max(
-                  1,
-                  ...domainBalance.map((x) => Math.abs(x.share))
-                );
-                const barWidth = Math.max(
-                  4,
-                  Math.round((Math.abs(d.share) / maxShare) * 100)
-                );
-                const isNeg = d.net < 0;
-                return (
-                  <div key={d.category}>
-                    <div className="flex items-baseline justify-between gap-2 text-xs mb-1">
-                      <span className="font-medium text-[var(--text-primary)]">
-                        {d.label}
-                      </span>
-                      <span className="tabular-nums shrink-0">
-                        <span className="text-[var(--text-muted)] mr-2">
-                          {Math.round(d.share)}%
-                        </span>
-                        <span
-                          className={cn(
-                            'font-semibold',
-                            isNeg
-                              ? 'text-[var(--negative)]'
-                              : absNet === 0
-                                ? 'text-[var(--text-muted)]'
-                                : 'text-[var(--positive)]'
-                          )}
-                        >
-                          {formatSigned(d.net)} pts
-                        </span>
-                      </span>
-                    </div>
-                    <div className="h-2 rounded-full bg-[var(--bg-elevated)] overflow-hidden">
-                      <div
-                        className={cn(
-                          'h-full rounded-full transition-all duration-300',
-                          isNeg ? 'bg-[var(--negative)]' : 'bg-[var(--positive)]'
-                        )}
-                        style={{ width: `${barWidth}%` }}
-                      />
-                    </div>
-                    <div className="flex items-center gap-2.5 text-[10px] text-[var(--text-muted)] mt-0.5 tabular-nums">
-                      <span className="text-[var(--positive)]">
-                        +{d.positive}
-                      </span>
-                      <span className="text-[var(--negative)]">
-                        {d.negative}
-                      </span>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
+          </div>
+          <Badge variant="positive" className="tabular-nums">
+            {wkGoalHits} / 8 Weeks Hit Goal
+          </Badge>
         </div>
 
-        <div className="lg:col-span-6 surface-card p-5">
-          <div className="flex items-center gap-2 mb-1">
-            <Sparkles className="w-4 h-4 text-[var(--positive)]" />
-            <h3 className="text-sm font-semibold">
-              Activity Impact Correlations
-            </h3>
-          </div>
-          <p className="text-xs text-[var(--text-muted)] mb-4">
-            Average daily CBE score on days <strong>with</strong> vs{' '}
-            <strong>without</strong> each activity (all logged non-frozen days)
-          </p>
-          {correlations.length === 0 ? (
-            <p className="text-xs text-[var(--text-muted)] py-8 text-center">
-              Log a few more days to unlock impact correlations.
-            </p>
-          ) : (
-            <div className="space-y-2.5 max-h-72 overflow-y-auto pr-1">
-              {correlations.slice(0, 8).map((c) => {
-                const lowSample = c.daysWith < 3 || c.daysWithout < 3;
-                return (
-                  <div
-                    key={c.activityId}
-                    className="rounded-xl bg-[var(--bg-input)] border border-[var(--border-subtle)] px-3 py-2.5"
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <span className="text-xs font-medium text-[var(--text-primary)] leading-snug">
-                        {c.activityName}
-                      </span>
-                      <Badge
-                        variant={
-                          c.delta > 0
-                            ? 'positive'
-                            : c.delta < 0
-                              ? 'negative'
-                              : 'neutral'
-                        }
-                        className="shrink-0"
-                      >
-                        {c.delta > 0 ? `+${c.delta.toFixed(1)}` : c.delta.toFixed(1)}{' '}
-                        avg
-                      </Badge>
-                    </div>
-                    <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 text-[11px] text-[var(--text-muted)] mt-1 tabular-nums">
-                      <span>
-                        With: <strong className="text-[var(--text-secondary)]">{c.avgWith.toFixed(1)}</strong> ({c.daysWith}d) • Without: <strong className="text-[var(--text-secondary)]">{c.avgWithout.toFixed(1)}</strong> ({c.daysWithout}d)
-                      </span>
-                      {lowSample && (
-                        <span className="text-[var(--amber)] text-[10px]">
-                          Low sample (&lt;3d)
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
-      </div>
+        <Weekly8CapsuleChart data={weekly8Data} wkTarget={wkTarget} />
 
-      {/* Activity-wise Contribution + True Mon–Sun Calendar Heatmap */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        <div className="lg:col-span-5 surface-card p-5">
-          <h3 className="text-sm font-semibold">
-            Activity-wise Point Contribution
-          </h3>
-          <p className="text-xs text-[var(--text-muted)] mt-0.5 mb-4">
-            Net points contributed over the last {rangeDays} days
-          </p>
-          {analytics.activityContributions.length === 0 ? (
-            <p className="text-xs text-[var(--text-muted)] py-8 text-center">
-              No activities logged in this window.
-            </p>
-          ) : (
-            <div className="space-y-3 max-h-80 overflow-y-auto pr-1">
-              {(() => {
-                const maxAbs = Math.max(
-                  1,
-                  ...analytics.activityContributions.map((a) =>
-                    Math.abs(a.totalPoints)
-                  )
-                );
-                return analytics.activityContributions.map((c) => {
-                  const pct = Math.max(
-                    4,
-                    Math.round((Math.abs(c.totalPoints) / maxAbs) * 100)
-                  );
-                  const isPos = c.totalPoints >= 0;
-                  return (
-                    <div key={c.activityId}>
-                      <div className="flex items-start justify-between gap-2 text-xs mb-1">
-                        <span className="text-[var(--text-primary)] font-medium leading-snug line-clamp-2">
-                          {c.activityName}
-                        </span>
-                        <span className="shrink-0 tabular-nums whitespace-nowrap">
-                          <span className="text-[var(--text-muted)] mr-1.5">
-                            {c.totalCount}×
-                          </span>
-                          <span
-                            className={cn(
-                              'font-semibold',
-                              isPos
-                                ? 'text-[var(--positive)]'
-                                : 'text-[var(--negative)]'
-                            )}
-                          >
-                            {formatSigned(c.totalPoints)} pts
-                          </span>
-                        </span>
-                      </div>
-                      <div className="h-2 rounded-full bg-[var(--bg-elevated)] overflow-hidden">
-                        <div
-                          className={cn(
-                            'h-full rounded-full transition-all duration-300',
-                            isPos ? 'bg-[var(--positive)]' : 'bg-[var(--negative)]'
-                          )}
-                          style={{ width: `${pct}%` }}
-                        />
-                      </div>
-                    </div>
-                  );
-                });
-              })()}
-            </div>
-          )}
-        </div>
-
-        {/* True Mon–Sun × 12-week Calendar Heatmap */}
-        <div className="lg:col-span-7 surface-card p-5 flex flex-col">
-          <div className="flex items-start justify-between gap-2 mb-3">
-            <div>
-              <h3 className="text-sm font-semibold">Consistency Heatmap</h3>
-              <p className="text-xs text-[var(--text-muted)] mt-0.5">
-                Mon–Sun × 12 weeks • Tap any tile to inspect details
-              </p>
-            </div>
-          </div>
-
-          <div ref={heatmapScrollRef} className="overflow-x-auto pb-2 -mx-1 px-1">
-            <div className="inline-flex flex-col gap-1.5 min-w-max">
-              {/* Column grid: weekday labels + 12 week columns */}
-              <div className="flex gap-1.5">
-                <div className="flex flex-col gap-1.5 pr-1 shrink-0 w-7">
-                  {WEEKDAY_LABELS.map((wd, rowIdx) => (
-                    <div
-                      key={wd}
-                      className="h-[30px] sm:h-[32px] flex items-center text-[10px] font-medium text-[var(--text-muted)]"
-                    >
-                      {rowIdx === 0 || rowIdx === 2 || rowIdx === 4
-                        ? wd.charAt(0)
-                        : ''}
-                    </div>
-                  ))}
-                </div>
-
-                {heatmapWeeks.map((week) => (
-                  <div key={week.weekStart} className="flex flex-col gap-1.5">
-                    {week.days.map(({ date, entry, isFuture }) => {
-                      const isToday = date === todayKey;
-                      const isSelected = date === activeSelectedDate;
-                      const label = isFuture
-                        ? `${formatShortDate(date)}: Future date`
-                        : entry
-                          ? `${formatShortDate(date)}: ${formatSigned(entry.score)} pts (+${entry.positiveTotal} / ${entry.negativeTotal})`
-                          : `${formatShortDate(date)}: Not logged`;
-                      return (
-                        <button
-                          key={date}
-                          type="button"
-                          disabled={isFuture}
-                          aria-label={label}
-                          aria-pressed={isSelected}
-                          onClick={() => setSelectedDate(date)}
-                          className={cn(
-                            'w-[30px] h-[30px] sm:w-[32px] sm:h-[32px] rounded-md border transition-transform cursor-pointer',
-                            isFuture
-                              ? 'opacity-25 cursor-default border-[var(--border-subtle)] bg-[var(--bg-elevated)]'
-                              : 'hover:scale-105 border-[var(--border-subtle)]',
-                            isToday &&
-                              'ring-2 ring-[var(--text-primary)] ring-offset-1 ring-offset-[var(--bg-card)]',
-                            isSelected &&
-                              !isToday &&
-                              'ring-2 ring-[var(--positive)] ring-offset-1 ring-offset-[var(--bg-card)]'
-                          )}
-                          style={
-                            isFuture
-                              ? undefined
-                              : {
-                                  backgroundColor: heatmapColor(
-                                    entry ? entry.score : null
-                                  ),
-                                }
-                          }
-                        />
-                      );
-                    })}
-                  </div>
-                ))}
-              </div>
-
-              {/* Start/mid/end week captions */}
-              <div className="flex justify-between pl-8 text-[10px] text-[var(--text-muted)] tabular-nums">
-                <span>{heatmapWeeks[0]?.label}</span>
-                <span>{heatmapWeeks[6]?.label}</span>
-                <span>{heatmapWeeks[11]?.label}</span>
-              </div>
-            </div>
-          </div>
-
-          {/* Interactive Selected Tile Detail Bar */}
-          <div className="mt-3 rounded-xl bg-[var(--bg-input)] border border-[var(--border-subtle)] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
-            <div className="min-w-0 space-y-0.5">
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className="text-xs font-semibold text-[var(--text-primary)]">
-                  {formatFullDate(activeSelectedDate)}
-                </span>
-                {activeSelectedDate === todayKey && (
-                  <Badge variant="neutral" className="px-1.5 py-0 text-[10px]">
-                    Today
-                  </Badge>
-                )}
-                {selectedTag && (
-                  <Badge
-                    variant={selectedTag.variant}
-                    className="px-1.5 py-0 text-[10px]"
-                  >
-                    {selectedTag.label}
-                  </Badge>
-                )}
-              </div>
-              {selectedEntry ? (
-                <div className="text-[11px] text-[var(--text-muted)] tabular-nums">
-                  Score:{' '}
-                  <strong
-                    className={
-                      selectedEntry.score > 0
-                        ? 'text-[var(--positive)]'
-                        : selectedEntry.score < 0
-                          ? 'text-[var(--negative)]'
-                          : 'text-[var(--text-primary)]'
-                    }
-                  >
-                    {formatSigned(selectedEntry.score)}
-                  </strong>{' '}
-                  • <span className="text-[var(--positive)]">+{selectedEntry.positiveTotal}</span>{' '}
-                  / <span className="text-[var(--negative)]">{selectedEntry.negativeTotal}</span>
-                </div>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mt-4">
+          <div className="rounded-xl px-4 py-3 bg-[var(--positive-soft)] border border-[var(--positive-border)]">
+            <div className="kicker text-[var(--positive)]">Strongest Day</div>
+            <div className="text-sm font-bold mt-1">
+              {weekdayInsights.strongest ? (
+                <>
+                  {weekdayInsights.strongest.name}{' '}
+                  <span className="tabular-nums text-[var(--positive)]">
+                    {formatSigned(Number(weekdayInsights.strongest.avg.toFixed(1)))} avg
+                  </span>
+                </>
               ) : (
-                <div className="text-[11px] text-[var(--text-muted)]">
-                  Not logged yet
-                </div>
+                '—'
               )}
             </div>
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => openTrackerForDate(activeSelectedDate)}
-              className="shrink-0"
-            >
-              <PencilLine className="w-3.5 h-3.5" />
-              Edit Day
-            </Button>
           </div>
-
-          <div className="flex items-center justify-between gap-2 text-[11px] text-[var(--text-muted)] mt-3 pt-3 border-t border-[var(--border-subtle)]">
-            <span>Negative</span>
-            <div className="flex items-center gap-1.5">
-              <span
-                className="w-3 h-3 rounded-sm"
-                style={{ backgroundColor: '#dc2626' }}
-              />
-              <span
-                className="w-3 h-3 rounded-sm"
-                style={{ backgroundColor: 'rgba(239, 68, 68, 0.55)' }}
-              />
-              <span
-                className="w-3 h-3 rounded-sm border border-[var(--border-subtle)]"
-                style={{ backgroundColor: 'var(--bg-elevated)' }}
-              />
-              <span
-                className="w-3 h-3 rounded-sm"
-                style={{ backgroundColor: 'rgba(34, 197, 94, 0.35)' }}
-              />
-              <span
-                className="w-3 h-3 rounded-sm"
-                style={{ backgroundColor: 'rgba(34, 197, 94, 0.72)' }}
-              />
-              <span
-                className="w-3 h-3 rounded-sm"
-                style={{ backgroundColor: '#22c55e' }}
-              />
+          <div className="rounded-xl px-4 py-3 bg-[var(--amber-soft)]">
+            <div className="kicker text-[var(--amber)]">Watch Out Day</div>
+            <div className="text-sm font-bold mt-1">
+              {weekdayInsights.weakest ? (
+                <>
+                  {weekdayInsights.weakest.name}{' '}
+                  <span className="tabular-nums text-[var(--amber)]">
+                    {formatSigned(Number(weekdayInsights.weakest.avg.toFixed(1)))} avg
+                  </span>
+                </>
+              ) : (
+                '—'
+              )}
             </div>
-            <span>High CBE</span>
+          </div>
+          <div className="rounded-xl px-4 py-3 bg-[var(--cat-study-soft)]">
+            <div className="kicker text-[var(--cat-study)]">Goal Hit Rate</div>
+            <div className="text-sm font-bold tabular-nums mt-1">
+              {wkGoalHits} of 8 weeks ({Math.round((wkGoalHits / 8) * 100)}%)
+            </div>
           </div>
         </div>
+      </section>
+
+      {/* Domain Balance + Activity Impact Correlations */}
+      <section className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        <article className="surface-card p-5 sm:p-6">
+          <h2 className="font-display text-xl text-[var(--text-primary)] mb-4">
+            Domain Balance
+          </h2>
+          {domainBalance.length === 0 ? (
+            <p className="text-xs text-[var(--text-muted)]">
+              Log an activity in this window to see domain balance.
+            </p>
+          ) : (
+            <div className="space-y-4">
+              {domainBalance.map((d) => (
+                <div key={d.category}>
+                  <div className="flex items-center justify-between text-xs font-bold text-[var(--text-secondary)] mb-1.5">
+                    <span>{d.label}</span>
+                    <span className="tabular-nums">
+                      {formatSigned(d.net)} pts ({Math.round(d.share)}%)
+                    </span>
+                  </div>
+                  <div className="h-2 rounded-full bg-[var(--bg-elevated)] overflow-hidden">
+                    <div
+                      className="h-full rounded-full transition-all duration-500"
+                      style={{
+                        width: `${Math.min(100, Math.round(d.share))}%`,
+                        background:
+                          d.net < 0
+                            ? '#ff453a'
+                            : (DOMAIN_COLOR[d.category] ?? '#30d158'),
+                      }}
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </article>
+
+        <article className="surface-card p-5 sm:p-6">
+          <h2 className="font-display text-xl text-[var(--text-primary)] mb-4">
+            Activity Impact Correlations
+          </h2>
+          {correlations.length === 0 ? (
+            <p className="text-xs text-[var(--text-muted)]">
+              Log a few more days to unlock real impact correlations.
+            </p>
+          ) : (
+            <div className="space-y-2.5">
+              {correlations.slice(0, 6).map((c) => (
+                <div
+                  key={c.activityId}
+                  className="flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-2xl bg-[var(--bg-input)] border border-[var(--border-subtle)]"
+                >
+                  <div className="min-w-0">
+                    <div className="text-sm font-bold text-[var(--text-primary)] truncate">
+                      {c.activityName}
+                    </div>
+                    <div className="text-[11px] text-[var(--text-muted)] tabular-nums">
+                      With: {formatSigned(c.avgWith)} · Without:{' '}
+                      {formatSigned(c.avgWithout)}
+                    </div>
+                  </div>
+                  <Badge
+                    variant={c.delta >= 0 ? 'positive' : 'negative'}
+                    className="tabular-nums shrink-0"
+                  >
+                    {formatSigned(c.delta)} pts
+                  </Badge>
+                </div>
+              ))}
+            </div>
+          )}
+        </article>
+      </section>
+    </div>
+  );
+}
+
+function SmoothTrendChart({
+  values,
+  dailyTarget,
+  onSelectDate,
+}: {
+  values: Array<{ value: number; label: string; date: string }>;
+  dailyTarget: number;
+  onSelectDate: (date: string) => void;
+}) {
+  const pathRef = useRef<SVGPathElement>(null);
+  const svgRef = useRef<SVGSVGElement>(null);
+  const tipRef = useRef<HTMLDivElement>(null);
+  const [hovered, setHovered] = useState<CurvePoint | null>(null);
+
+  const W = 680;
+  const H = 220;
+  const pL = 36;
+  const pR = 18;
+  const pT = 22;
+  const pB = 30;
+
+  const { pts, linePath, areaPath, ticks, lastPt } = useMemo(() => {
+    const raw = values.map((v) => v.value);
+    const maxV = Math.max(16, dailyTarget + 2, ...raw);
+    const minV = Math.min(-4, ...raw);
+    const span = Math.max(1, maxV - minV);
+    const xOf = (i: number) =>
+      pL + (i / Math.max(1, values.length - 1)) * (W - pL - pR);
+    const yOf = (v: number) => pT + ((maxV - v) / span) * (H - pT - pB);
+
+    const points: CurvePoint[] = values.map((v, i) => ({
+      x: xOf(i),
+      y: yOf(v.value),
+      value: v.value,
+      label: v.label,
+      date: v.date,
+    }));
+
+    const line = buildSmoothBezierPath(points);
+    const bottomY = yOf(minV);
+    const area = `${line} L ${points[points.length - 1].x.toFixed(1)},${bottomY.toFixed(1)} L ${points[0].x.toFixed(1)},${bottomY.toFixed(1)} Z`;
+    const grid = [maxV, dailyTarget, 0, minV]
+      .filter((v, i, arr) => arr.indexOf(v) === i)
+      .map((v) => ({ v, y: yOf(v) }));
+    return {
+      pts: points,
+      linePath: line,
+      areaPath: area,
+      ticks: grid,
+      lastPt: points[points.length - 1],
+    };
+  }, [values, dailyTarget]);
+
+  useEffect(() => {
+    const path = pathRef.current;
+    if (!path || typeof path.getTotalLength !== 'function') return;
+    const len = path.getTotalLength();
+    path.style.strokeDasharray = `${len}`;
+    path.style.strokeDashoffset = isMotionReduced() ? '0' : `${len}`;
+  }, [linePath]);
+
+  const handleScrub = (clientX: number) => {
+    const svg = svgRef.current;
+    if (!svg || pts.length === 0) return;
+    const rect = svg.getBoundingClientRect();
+    const relX = ((clientX - rect.left) / Math.max(1, rect.width)) * W;
+    let nearest = pts[0];
+    let minDist = Infinity;
+    for (const p of pts) {
+      const dist = Math.abs(p.x - relX);
+      if (dist < minDist) {
+        minDist = dist;
+        nearest = p;
+      }
+    }
+    setHovered(nearest);
+  };
+
+  const tipLeft = hovered
+    ? computeTooltipLeftStyle(tipRef.current, (hovered.x / W) * 100)
+    : '50%';
+  const tickIndices = [
+    0,
+    Math.floor((pts.length - 1) / 3),
+    Math.floor(((pts.length - 1) * 2) / 3),
+    pts.length - 1,
+  ].filter((idx, i, arr) => arr.indexOf(idx) === i);
+
+  return (
+    <div
+      className="chart-stage"
+      onMouseMove={(e) => handleScrub(e.clientX)}
+      onTouchMove={(e) => {
+        const touch = e.touches[0];
+        if (touch) handleScrub(touch.clientX);
+      }}
+      onMouseLeave={() => setHovered(null)}
+      onTouchEnd={() => setHovered(null)}
+      onClick={() => {
+        if (hovered?.date) onSelectDate(hovered.date);
+      }}
+    >
+      <div
+        ref={tipRef}
+        role="tooltip"
+        style={{ left: tipLeft }}
+        className={cn('glass-tooltip', hovered && 'visible')}
+      >
+        {hovered && (
+          <>
+            <div className="kicker text-[0.65rem]">{hovered.label}</div>
+            <div
+              className="font-display text-xl tabular-nums leading-tight my-0.5"
+              style={{
+                color: hovered.value < 0 ? 'var(--negative)' : 'var(--positive)',
+              }}
+            >
+              {formatSigned(hovered.value)} pts
+            </div>
+            <div
+              className="text-[11px] font-bold"
+              style={{
+                color:
+                  hovered.value - dailyTarget >= 0
+                    ? 'var(--positive)'
+                    : 'var(--text-muted)',
+              }}
+            >
+              {formatSigned(hovered.value - dailyTarget)} vs target
+            </div>
+          </>
+        )}
       </div>
+
+      <svg
+        ref={svgRef}
+        viewBox={`0 0 ${W} ${H}`}
+        className="w-full h-56 overflow-visible cursor-crosshair"
+        role="img"
+        aria-label="Smooth gradient area chart of net scores"
+      >
+        <defs>
+          <linearGradient id="live-trend-area" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#30d158" stopOpacity="0.32" />
+            <stop offset="55%" stopColor="#30d158" stopOpacity="0.08" />
+            <stop offset="100%" stopColor="#30d158" stopOpacity="0" />
+          </linearGradient>
+          <linearGradient id="live-trend-stroke" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0%" stopColor="#32ade6" />
+            <stop offset="45%" stopColor="#30d158" />
+            <stop offset="100%" stopColor="#92e82a" />
+          </linearGradient>
+          <filter id="live-line-glow" x="-10%" y="-25%" width="120%" height="150%">
+            <feGaussianBlur stdDeviation="2.6" result="blur" />
+            <feMerge>
+              <feMergeNode in="blur" />
+              <feMergeNode in="SourceGraphic" />
+            </feMerge>
+          </filter>
+        </defs>
+
+        {ticks.map((g) => {
+          const isTarget = g.v === dailyTarget;
+          const isZero = g.v === 0;
+          return (
+            <g key={g.v}>
+              <line
+                x1={pL}
+                y1={g.y}
+                x2={W - pR}
+                y2={g.y}
+                stroke={
+                  isTarget
+                    ? 'rgba(48,209,88,0.42)'
+                    : isZero
+                      ? 'var(--border-strong)'
+                      : 'var(--border-subtle)'
+                }
+                strokeDasharray={isTarget ? '5 4' : isZero ? undefined : '2 4'}
+              />
+              <text
+                x={pL - 7}
+                y={g.y + 3.5}
+                textAnchor="end"
+                style={{
+                  fontSize: '10px',
+                  fontWeight: 700,
+                  fill: isTarget ? 'var(--positive)' : 'var(--text-muted)',
+                }}
+              >
+                {g.v > 0 ? `+${g.v}` : g.v}
+              </text>
+            </g>
+          );
+        })}
+
+        <path d={areaPath} fill="url(#live-trend-area)" className="area-fade" />
+        <path
+          ref={pathRef}
+          d={linePath}
+          fill="none"
+          stroke="url(#live-trend-stroke)"
+          strokeWidth="2.6"
+          strokeLinecap="round"
+          filter="url(#live-line-glow)"
+          className="line-draw"
+        />
+
+        <circle
+          className="live-dot-halo"
+          cx={lastPt.x}
+          cy={lastPt.y}
+          r="6"
+          fill="#30d158"
+        />
+        <circle
+          cx={lastPt.x}
+          cy={lastPt.y}
+          r="4.2"
+          fill="#92e82a"
+          stroke="#000"
+          strokeWidth="1.6"
+        />
+
+        {hovered && (
+          <g pointerEvents="none">
+            <line
+              x1={hovered.x}
+              y1={pT}
+              x2={hovered.x}
+              y2={H - pB}
+              stroke="var(--text-primary)"
+              strokeOpacity="0.26"
+              strokeDasharray="3 3"
+            />
+            <circle
+              cx={hovered.x}
+              cy={hovered.y}
+              r="8"
+              fill="rgba(48,209,88,0.22)"
+            />
+            <circle
+              cx={hovered.x}
+              cy={hovered.y}
+              r="4.4"
+              fill="#ffffff"
+              stroke="#30d158"
+              strokeWidth="2.2"
+            />
+          </g>
+        )}
+
+        {tickIndices.map((idx) => (
+          <text
+            key={idx}
+            x={pts[idx].x}
+            y={H - 8}
+            textAnchor={
+              idx === 0 ? 'start' : idx === pts.length - 1 ? 'end' : 'middle'
+            }
+            style={{
+              fontSize: '10px',
+              fontWeight: 700,
+              fill: 'var(--text-muted)',
+            }}
+          >
+            {pts[idx].label}
+          </text>
+        ))}
+      </svg>
+    </div>
+  );
+}
+
+function Weekly8CapsuleChart({
+  data,
+  wkTarget,
+}: {
+  data: Array<{ lbl: string; range: string; score: number; days: number; current: boolean }>;
+  wkTarget: number;
+}) {
+  const tipRef = useRef<HTMLDivElement>(null);
+  const [hovered, setHovered] = useState<{
+    pctX: number;
+    range: string;
+    score: number;
+    hit: boolean;
+    days: number;
+  } | null>(null);
+
+  const BW = 680;
+  const BH = 205;
+  const bL = 38;
+  const bR = 16;
+  const bT = 22;
+  const bB = 28;
+  const bMax = Math.max(wkTarget + 10, ...data.map((w) => w.score), 20);
+  const bY = (v: number) => bT + ((bMax - Math.max(0, v)) / bMax) * (BH - bT - bB);
+  const base = bY(0);
+  const tY = bY(wkTarget);
+  const slot = (BW - bL - bR) / data.length;
+  const barW = Math.min(44, slot * 0.56);
+  const tipLeft = hovered
+    ? computeTooltipLeftStyle(tipRef.current, hovered.pctX)
+    : '50%';
+
+  return (
+    <div className="chart-stage" onMouseLeave={() => setHovered(null)}>
+      <div
+        ref={tipRef}
+        role="tooltip"
+        style={{ left: tipLeft }}
+        className={cn('glass-tooltip', hovered && 'visible')}
+      >
+        {hovered && (
+          <>
+            <div className="kicker text-[0.65rem]">{hovered.range}</div>
+            <div
+              className="font-display text-xl tabular-nums leading-tight my-0.5"
+              style={{
+                color: hovered.hit ? 'var(--positive)' : 'var(--text-primary)',
+              }}
+            >
+              {formatSigned(hovered.score)} pts
+            </div>
+            <div className="text-[11px] font-bold text-[var(--text-secondary)]">
+              {hovered.days}/7 days · {hovered.hit ? 'Goal Met' : 'Below Target'}
+            </div>
+          </>
+        )}
+      </div>
+
+      <svg
+        viewBox={`0 0 ${BW} ${BH}`}
+        className="pro-bars-stage w-full h-52 overflow-visible"
+        role="img"
+        aria-label="Weekly progress bar chart for last 8 weeks"
+      >
+        <defs>
+          <linearGradient id="live-w8-hit" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#92e82a" />
+            <stop offset="100%" stopColor="#30d158" />
+          </linearGradient>
+          <linearGradient id="live-w8-miss" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#5ac8fa" />
+            <stop offset="100%" stopColor="#0a84ff" />
+          </linearGradient>
+        </defs>
+
+        <line x1={bL} y1={base} x2={BW - bR} y2={base} stroke="var(--border-strong)" />
+        <line
+          x1={bL}
+          y1={tY}
+          x2={BW - bR}
+          y2={tY}
+          stroke="rgba(48,209,88,0.5)"
+          strokeDasharray="5 4"
+        />
+        <text
+          x={bL - 6}
+          y={tY + 3.5}
+          textAnchor="end"
+          style={{ fontSize: '9.5px', fontWeight: 700, fill: 'var(--positive)' }}
+        >
+          {wkTarget}
+        </text>
+        <text
+          x={bL - 6}
+          y={base + 3.5}
+          textAnchor="end"
+          style={{ fontSize: '9.5px', fontWeight: 700, fill: 'var(--text-muted)' }}
+        >
+          0
+        </text>
+
+        {data.map((w, i) => {
+          const cx = bL + slot * i + slot / 2;
+          const bx = cx - barW / 2;
+          const hit = w.score >= wkTarget;
+          const yTop = bY(Math.max(0, w.score));
+          const bh = Math.max(6, base - yTop);
+          const showTip = () =>
+            setHovered({
+              pctX: (cx / BW) * 100,
+              range: w.range,
+              score: w.score,
+              hit,
+              days: w.days,
+            });
+
+          return (
+            <g
+              key={w.lbl + w.range}
+              className="bar-slot"
+              tabIndex={0}
+              role="button"
+              aria-label={`${w.range}: ${w.score} points, ${hit ? 'goal met' : 'below target'}`}
+              onMouseEnter={showTip}
+              onFocus={showTip}
+              onBlur={() => setHovered(null)}
+            >
+              <rect
+                x={cx - slot / 2 + 2}
+                y={bT}
+                width={slot - 4}
+                height={BH - bT - bB}
+                rx={10}
+                fill="transparent"
+              />
+              <rect
+                className="pro-bar-pill"
+                x={bx}
+                y={yTop}
+                width={barW}
+                height={bh}
+                rx={9}
+                fill={hit ? 'url(#live-w8-hit)' : 'url(#live-w8-miss)'}
+                stroke={w.current ? 'var(--text-primary)' : 'none'}
+                strokeWidth={w.current ? 1.5 : 0}
+                strokeDasharray={w.current ? '4 3' : undefined}
+                style={{ animationDelay: `${i * 45}ms` }}
+              />
+              <text
+                x={cx}
+                y={yTop - 6}
+                textAnchor="middle"
+                style={{
+                  fontSize: '10px',
+                  fontWeight: 700,
+                  fill: hit ? 'var(--positive)' : 'var(--text-secondary)',
+                }}
+              >
+                {w.score}
+              </text>
+              <text
+                x={cx}
+                y={BH - 8}
+                textAnchor="middle"
+                style={{
+                  fontSize: '10px',
+                  fontWeight: 700,
+                  fill: w.current ? 'var(--text-primary)' : 'var(--text-muted)',
+                }}
+              >
+                {w.lbl}
+              </text>
+            </g>
+          );
+        })}
+      </svg>
     </div>
   );
 }

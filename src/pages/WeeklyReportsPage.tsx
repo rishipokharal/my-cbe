@@ -447,15 +447,25 @@ export function WeeklyReportsPage() {
 
       {/* Hero Summary Row */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        <div className="lg:col-span-7 surface-card p-6 flex flex-col justify-between gap-6">
-          <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="lg:col-span-7 surface-card p-6 relative overflow-hidden flex flex-col justify-between gap-6">
+          <div
+            aria-hidden="true"
+            className="ambient-glow"
+            style={{
+              background:
+                report.totalScore < 0
+                  ? 'radial-gradient(circle, #ff453a 0%, transparent 70%)'
+                  : 'radial-gradient(circle, #30d158 0%, transparent 70%)',
+            }}
+          />
+          <div className="relative flex flex-wrap items-start justify-between gap-4">
             <div>
-              <p className="text-xs uppercase tracking-[0.12em] font-semibold text-[var(--text-muted)]">
+              <p className="kicker">
                 Total Weekly Score
               </p>
               <div
                 className={cn(
-                  'text-5xl font-extrabold tracking-tight tabular-nums mt-2 leading-none',
+                  'font-display text-5xl sm:text-6xl tabular-nums mt-2 leading-none',
                   report.totalScore > 0
                     ? 'text-[var(--positive)]'
                     : report.totalScore < 0
@@ -463,7 +473,7 @@ export function WeeklyReportsPage() {
                       : 'text-[var(--text-primary)]'
                 )}
               >
-                {formatSigned(report.totalScore)}
+                {formatSigned(report.totalScore)} pts
               </div>
               <p className="text-xs text-[var(--text-secondary)] mt-2 tabular-nums">
                 Positive: <span className="text-[var(--positive)]">+{report.positiveTotal}</span>{' '}
@@ -533,7 +543,7 @@ export function WeeklyReportsPage() {
           </div>
 
           {/* 3-stat strip */}
-          <div className="grid grid-cols-3 gap-3 pt-4 border-t border-[var(--border-subtle)]">
+          <div className="relative grid grid-cols-3 gap-3 pt-4 border-t border-[var(--border-subtle)]">
             <div>
               <div className="text-[11px] text-[var(--text-muted)]">
                 CBE Average
